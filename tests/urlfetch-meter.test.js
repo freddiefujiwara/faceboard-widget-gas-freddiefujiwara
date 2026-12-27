@@ -13,6 +13,7 @@ import {
   SECTIONS,
   buildResponse,
   getCachedOrBuild,
+  sanitizeFetchError,
   tokenMatches,
   tokyoDate,
   tokyoIso,
@@ -23,6 +24,7 @@ import {
 globalThis.tokenMatches = tokenMatches;
 globalThis.SECTIONS = SECTIONS;
 globalThis.buildResponse = buildResponse;
+globalThis.sanitizeFetchError = sanitizeFetchError;
 globalThis.getCachedOrBuild = getCachedOrBuild;
 globalThis.tokyoDate = tokyoDate;
 globalThis.tokyoIso = tokyoIso;
@@ -252,6 +254,38 @@ describe("UrlFetch meter (pending/flush)", () => {
     doGet({ parameter: { token: "test-token" } });
     // 19 buffered + 1 aggregate request = 20, flushed at exit.
     expect(store["urlfetch_count_2026-12-21"]).toBe("20");
+  });
+
+  it("keeps a sanitized fetchError when fetchAll itself throws", () => {
+    store["TASKS_GAS_URL"] = "https://example.com/exec";
+    store["TASKS_GAS_TOKEN"] = "dummy-secret";
+    globalThis.Logger = { log: vi.fn() };
+    globalThis.UrlFetchApp.fetchAll = vi.fn(() => {
+      throw new Error(
+        "Service invoked too many times for one day: urlfetch. " +
+          "https://example.com/exec?action=list&token=dummy-secret"
+      );
+    });
+    const body = JSON.parse(doGet({ parameter: { token: "test-token" } }).content);
+    expect(body.ok).toBe(true);
+    expect(body.tasks).toBeNull();
+    expect(body.fetchError).toBe(
+      "Service invoked too many times for one day: urlfetch. [url]"
+    );
+    expect(body.fetchError).not.toContain("dummy-secret");
+    expect(globalThis.Logger.log).toHaveBeenCalledWith(
+      "fetchAll failed: " + body.fetchError
+    );
+    // A normal aggregate carries no fetchError.
+    globalThis.UrlFetchApp.fetchAll = vi.fn((reqs) =>
+      reqs.map(() => ({
+        getResponseCode: () => 200,
+        getContentText: () => "{}",
+      }))
+    );
+    const ok = JSON.parse(doGet({ parameter: { token: "test-token" } }).content);
+    expect(ok.fetchError).toBeUndefined();
+    delete globalThis.Logger;
   });
 
   it("counts the smartboard tokeninfo fetch on exchange_session", () => {

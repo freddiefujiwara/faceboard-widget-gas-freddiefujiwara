@@ -188,6 +188,14 @@ function fetchSections(props) {
   try {
     responses = meteredUrlFetchAll_(requests);
   } catch (err) {
+    // Keep the cause next to the all-null sections (sanitized: no
+    // URLs or tokens) and in the script log, so a fetchAll-level
+    // failure such as the daily UrlFetch quota can be told apart
+    // from every source being down.
+    results.fetchError = sanitizeFetchError(err);
+    try {
+      Logger.log("fetchAll failed: " + results.fetchError);
+    } catch (logErr) { /* logging is best-effort */ }
     return results;
   }
   responses.forEach(function (response, i) {

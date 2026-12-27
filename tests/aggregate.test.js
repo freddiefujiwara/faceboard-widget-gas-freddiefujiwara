@@ -4,6 +4,7 @@ import {
   buildResponse,
   getCachedOrBuild,
   normalizeSection,
+  sanitizeFetchError,
   tokenMatches,
   tokyoDate,
   tokyoIso,
@@ -115,6 +116,22 @@ describe("buildResponse", () => {
     expect(malformed.health).toBeNull();
   });
 
+  it("passes a sanitized fetchError through, absent on a normal build", () => {
+    expect(buildResponse({}, context).fetchError).toBeUndefined();
+    const body = buildResponse(
+      { fetchError: "Service invoked too many times for one day: urlfetch." },
+      context
+    );
+    expect(body.fetchError).toBe(
+      "Service invoked too many times for one day: urlfetch."
+    );
+    for (const name of SECTIONS) {
+      expect(body[name]).toBeNull();
+    }
+    expect(buildResponse({ fetchError: "" }, context).fetchError).toBeUndefined();
+    expect(buildResponse({ fetchError: 42 }, context).fetchError).toBeUndefined();
+  });
+
   it("keeps reader.unread when snsUnread is missing or null", () => {
     const body = buildResponse(
       { reader: { unread: 7, snsUnread: null, asOf: context.nowIso } },
@@ -123,6 +140,36 @@ describe("buildResponse", () => {
     expect(body.reader).toEqual({ unread: 7, snsUnread: null, snsUnreadBySns: null, asOf: context.nowIso });
     const onlySns = buildResponse({ reader: { snsUnread: 0 } }, context);
     expect(onlySns.reader).toEqual({ unread: null, snsUnread: 0, snsUnreadBySns: null, asOf: null });
+  });
+});
+
+describe("sanitizeFetchError", () => {
+  it("keeps the quota message readable", () => {
+    expect(
+      sanitizeFetchError(
+        new Error("Service invoked too many times for one day: urlfetch.")
+      )
+    ).toBe("Service invoked too many times for one day: urlfetch.");
+  });
+
+  it("strips URLs and token values", () => {
+    const message = sanitizeFetchError(
+      new Error(
+        "Failed https://script.google.com/macros/s/DUMMY/exec?action=list&token=dummy-secret and ?share_token=dummy2&x=1"
+      )
+    );
+    expect(message).not.toContain("dummy-secret");
+    expect(message).not.toContain("dummy2");
+    expect(message).not.toContain("script.google.com");
+    expect(message).toContain("[url]");
+    expect(message).toContain("share_token=[redacted]");
+  });
+
+  it("handles non-Error values and truncates long messages", () => {
+    expect(sanitizeFetchError("plain failure")).toBe("plain failure");
+    expect(sanitizeFetchError(null)).toBe("fetchAll failed");
+    expect(sanitizeFetchError(new Error(""))).toBe("fetchAll failed");
+    expect(sanitizeFetchError(new Error("x".repeat(400)))).toHaveLength(300);
   });
 });
 

@@ -206,14 +206,40 @@ function normalizeSection(name, raw, context) {
   }
 }
 
+// Reduce a fetchAll exception to a message safe to keep in the
+// aggregate response and the script log: URLs (which carry the
+// per-source tokens) and token-looking query values are stripped,
+// and the result is truncated. Without this, a fetchAll failure
+// (e.g. the daily UrlFetch quota) is indistinguishable from every
+// source being down, because all sections come back null either
+// way (2026-12-27: quota exhaustion could not be confirmed).
+function sanitizeFetchError(err) {
+  var message = err && typeof err.message === "string"
+    ? err.message
+    : String(err || "");
+  message = message
+    .replace(/https?:\/\/\S+/g, "[url]")
+    .replace(/([?&](?:token|share_token|session_token)=)[^&\s]+/gi, "$1[redacted]")
+    .trim();
+  if (message.length > 300) message = message.slice(0, 300);
+  return message || "fetchAll failed";
+}
+
 // Build the response body from per-section raw results.
 // `results` maps section name -> raw payload (or undefined/null when
-// the source is not configured or the fetch failed).
+// the source is not configured or the fetch failed). When the
+// parallel fetch itself threw, fetchSections records the sanitized
+// exception as results.fetchError and it is passed through so the
+// cause (quota, authorization, ...) stays visible next to the
+// all-null sections; it is absent on a normal build.
 function buildResponse(results, context) {
   var body = { ok: true, generatedAt: context.nowIso };
   SECTIONS.forEach(function (name) {
     body[name] = normalizeSection(name, results ? results[name] : null, context);
   });
+  if (results && typeof results.fetchError === "string" && results.fetchError) {
+    body.fetchError = sanitizeFetchError(results.fetchError);
+  }
   return body;
 }
 
@@ -357,6 +383,7 @@ if (typeof module !== "undefined" && module.exports) {
     CACHE_KEY: CACHE_KEY,
     CACHE_TTL_SECONDS: CACHE_TTL_SECONDS,
     normalizeSection: normalizeSection,
+    sanitizeFetchError: sanitizeFetchError,
     buildResponse: buildResponse,
     tokenMatches: tokenMatches,
     getCachedOrBuild: getCachedOrBuild,
