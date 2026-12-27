@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import {
   doGet,
   flushUrlFetchCount_,
@@ -6,7 +7,12 @@ import {
   meteredUrlFetch_,
   meteredUrlFetchAll_,
   recordUrlFetch_,
+  smartboardVerifyIdToken_,
 } from "../src/Code.js";
+import {
+  createSmartboardAuth,
+  smartboardCheckIdTokenPayload,
+} from "../src/auth.js";
 // In Apps Script aggregate.js / auth.js and Code.js share one global
 // scope; in Node, expose the helpers Code.js expects as globals.
 import {
@@ -30,6 +36,8 @@ globalThis.tokyoDate = tokyoDate;
 globalThis.tokyoIso = tokyoIso;
 globalThis.weatherFromRss = weatherFromRss;
 globalThis.assetFromRss = assetFromRss;
+globalThis.createSmartboardAuth = createSmartboardAuth;
+globalThis.smartboardCheckIdTokenPayload = smartboardCheckIdTokenPayload;
 
 // Dummy values only.
 let store;
@@ -288,50 +296,144 @@ describe("UrlFetch meter (pending/flush)", () => {
     delete globalThis.Logger;
   });
 
-  it("counts the smartboard tokeninfo fetch on exchange_session", () => {
-    // Stub auth.js: exchangeSession runs the real verifyIdToken from
-    // Code.js, which fetches the tokeninfo endpoint once.
-    globalThis.createSmartboardAuth = (config) => ({
-      exchangeSession: (idToken) => {
-        config.verifyIdToken(idToken);
-        return { ok: true };
-      },
-      deliverToken: () => ({ ok: true }),
-    });
-    globalThis.smartboardCheckIdTokenPayload = () => ({});
+  // Local JWT verification for exchange_session: mint real RS256
+  // tokens with a disposable key and seed its public half as
+  // GOOGLE_JWKS_JSON. Dummy data only.
+  const jwtKeyPair = generateKeyPairSync("rsa", { modulusLength: 2048 });
+  const TEST_JWKS = JSON.stringify({
+    keys: [{
+      ...jwtKeyPair.publicKey.export({ format: "jwk" }),
+      kid: "test-kid-1", alg: "RS256", use: "sig",
+    }],
+  });
+  const mintIdToken = (overrides = {}) => {
+    const now = Math.floor(Date.now() / 1000);
+    const input = Buffer.from(JSON.stringify(
+      { alg: "RS256", typ: "JWT", kid: "test-kid-1" }
+    )).toString("base64url") + "." + Buffer.from(JSON.stringify({
+      iss: "https://accounts.google.com",
+      aud: "dummy-client-id",
+      exp: now + 3600,
+      iat: now,
+      email_verified: "true",
+      email: "owner@example.com",
+      sub: "subject-1",
+      ...overrides,
+    })).toString("base64url");
+    return input + "." +
+      sign("RSA-SHA256", Buffer.from(input), jwtKeyPair.privateKey)
+        .toString("base64url");
+  };
+  const installJwtAuth = () => {
+    store.GOOGLE_OAUTH_CLIENT_ID = "dummy-client-id";
+    store.AVAILABLE_GMAILS = "owner@example.com";
+    store.GOOGLE_JWKS_JSON = TEST_JWKS;
+    let uuidCounter = 0;
     globalThis.Utilities = {
-      computeDigest: () => [0],
+      computeDigest: (algo, value) => [
+        ...createHash("sha256").update(String(value)).digest(),
+      ],
       DigestAlgorithm: { SHA_256: "SHA_256" },
-      getUuid: () => "00000000-0000-0000-0000-000000000000",
+      Charset: { UTF_8: "UTF_8" },
+      getUuid: () =>
+        "00000000-0000-4000-8000-" + String(++uuidCounter).padStart(12, "0"),
     };
+  };
+  const propsArg = () => ({
+    getProperty: (k) => (k in store ? store[k] : null),
+    setProperty: (k, v) => { store[k] = v; },
+  });
+
+  it("exchange_session verifies a known-kid ID token locally with no UrlFetch", () => {
+    installJwtAuth();
+    globalThis.UrlFetchApp.fetch = vi.fn(() => {
+      throw new Error("UrlFetch must not be called");
+    });
     const res = doGet({
-      parameter: { action: "exchange_session", id_token: "dummy-id-token" },
+      parameter: { action: "exchange_session", id_token: mintIdToken() },
     });
-    expect(JSON.parse(res.content)).toEqual({ ok: true });
-    expect(globalThis.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
-    // A single pending fetch is discarded at the doGet exit (<20),
-    // so nothing is written for metering.
+    const body = JSON.parse(res.content);
+    expect(body.session_token).toMatch(/^[0-9a-f]{64}$/);
+    expect(body.ttl_seconds).toBe(30 * 24 * 60 * 60);
+    expect(globalThis.UrlFetchApp.fetch).not.toHaveBeenCalled();
     expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
 
-    // Without an id_token, verifyIdToken throws before fetching:
-    // nothing is counted.
-    globalThis.createSmartboardAuth = (config) => ({
-      exchangeSession: (idToken) => {
-        try {
-          config.verifyIdToken(idToken);
-        } catch (err) {
-          return { ok: false };
-        }
-        return { ok: true };
-      },
-      deliverToken: () => ({ ok: true }),
-    });
-    doGet({ parameter: { action: "exchange_session" } });
-    expect(globalThis.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
-    expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
-
-    // Other smartboard actions do not fetch and are not counted.
+    // Without an id_token nothing is fetched either, and other
+    // smartboard actions do not fetch.
+    const missing = doGet({ parameter: { action: "exchange_session" } });
+    expect(JSON.parse(missing.content)).toEqual(
+      { status: 401, error: "unauthorized" }
+    );
     doGet({ parameter: { action: "smartboard_token" } });
+    expect(globalThis.UrlFetchApp.fetch).not.toHaveBeenCalled();
     expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
+  });
+
+  it("rejects tampered, wrong-aud, expired, and non-allowlist tokens", () => {
+    installJwtAuth();
+    globalThis.UrlFetchApp.fetch = vi.fn(() => {
+      throw new Error("UrlFetch must not be called");
+    });
+    const good = mintIdToken();
+    const parts = good.split(".");
+    const tampered = parts[0] + "." + parts[1] + "." +
+      (parts[2][0] === "A" ? "B" : "A") + parts[2].slice(1);
+    const now = Math.floor(Date.now() / 1000);
+    for (const bad of [
+      tampered,
+      mintIdToken({ aud: "other-client" }),
+      mintIdToken({ exp: now - 3600 }),
+      mintIdToken({ email: "someone@example.com" }),
+      mintIdToken({ email_verified: "false" }),
+      "not-a-jwt",
+    ]) {
+      expect(() => smartboardVerifyIdToken_(bad, propsArg())).toThrow();
+    }
+    expect(smartboardVerifyIdToken_(good, propsArg()))
+      .toBe("owner@example.com");
+    expect(globalThis.UrlFetchApp.fetch).not.toHaveBeenCalled();
+  });
+
+  it("fetches and caches the JWKS once for an unknown kid", () => {
+    installJwtAuth();
+    delete store.GOOGLE_JWKS_JSON;
+    globalThis.UrlFetchApp.fetch = vi.fn((url) => {
+      expect(String(url)).toBe("https://www.googleapis.com/oauth2/v3/certs");
+      return {
+        getResponseCode: () => 200,
+        getContentText: () => TEST_JWKS,
+      };
+    });
+    const first = doGet({
+      parameter: { action: "exchange_session", id_token: mintIdToken() },
+    });
+    expect(JSON.parse(first.content).session_token).toBeTruthy();
+    expect(globalThis.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
+    expect(store.GOOGLE_JWKS_JSON).toBe(TEST_JWKS);
+    // The cached keys serve the next sign-in with no more UrlFetch.
+    const second = doGet({
+      parameter: { action: "exchange_session", id_token: mintIdToken() },
+    });
+    expect(JSON.parse(second.content).session_token).toBeTruthy();
+    expect(globalThis.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
+    // The single metered JWKS fetch stays pending (<20) and is
+    // discarded at exit, so no count is written.
+    expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
+  });
+
+  it("fails closed when the unknown-kid JWKS fetch fails", () => {
+    installJwtAuth();
+    delete store.GOOGLE_JWKS_JSON;
+    globalThis.UrlFetchApp.fetch = vi.fn(() => {
+      throw new Error("network down");
+    });
+    const res = doGet({
+      parameter: { action: "exchange_session", id_token: mintIdToken() },
+    });
+    expect(JSON.parse(res.content)).toEqual(
+      { status: 401, error: "unauthorized" }
+    );
+    expect(globalThis.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
+    expect(store.GOOGLE_JWKS_JSON).toBeUndefined();
   });
 });

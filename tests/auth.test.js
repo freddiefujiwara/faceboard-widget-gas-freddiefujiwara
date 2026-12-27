@@ -193,6 +193,12 @@ describe("smartboardCheckIdTokenPayload", () => {
       { ...good, iss: "accounts.google.com", email_verified: true },
       "dummy-client-id", [" Owner@Example.com ", ""], now
     )).toBe("owner@example.com");
+    // nbf / iat in the past (and a just-expired exp inside the
+    // 60-second clock-skew allowance) are accepted.
+    expect(smartboardCheckIdTokenPayload(
+      { ...good, exp: now - 30, nbf: now - 60, iat: now - 60 },
+      "dummy-client-id", ["owner@example.com"], now
+    )).toBe("owner@example.com");
   });
 
   it("rejects every invalid shape", () => {
@@ -202,7 +208,11 @@ describe("smartboardCheckIdTokenPayload", () => {
     expect(check(good, "")).toThrow();
     expect(check({ ...good, iss: "evil.example" })).toThrow();
     expect(check({ ...good, aud: "other" })).toThrow();
-    expect(check({ ...good, exp: now })).toThrow();
+    expect(check({ ...good, exp: now - 61 })).toThrow();
+    expect(check({ ...good, nbf: now + 3600 })).toThrow();
+    expect(check({ ...good, nbf: "soon" })).toThrow();
+    expect(check({ ...good, iat: now + 3600 })).toThrow();
+    expect(check({ ...good, iat: "soon" })).toThrow();
     expect(check({ ...good, exp: "soon" })).toThrow();
     expect(check({ ...good, exp: undefined })).toThrow();
     expect(check({ ...good, email_verified: false })).toThrow();

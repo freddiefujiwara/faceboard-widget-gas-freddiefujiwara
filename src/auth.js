@@ -15,6 +15,7 @@
 // Required properties (values never committed):
 //   AVAILABLE_GMAILS         comma-separated owner emails
 //   GOOGLE_OAUTH_CLIENT_ID   client ID used to verify ID tokens
+//   GOOGLE_JWKS_JSON         cached Google signing keys (managed)
 //   STATUSBOARD_TOKEN        delivered after sign-in (existing)
 //
 // Everything here is pure logic with injected dependencies (store,
@@ -198,9 +199,10 @@ function createSmartboardAuth(deps) {
   };
 }
 
-// Verify a Google ID token payload (from tokeninfo) against the
-// configured client ID and owner allowlist. Returns the email, or
-// throws. Pure: the tokeninfo fetch itself lives in Code.js.
+// Verify a Google ID token payload (decoded from the JWT) against
+// the configured client ID and owner allowlist. Returns the
+// email, or throws. Pure: the RS256 signature check and the
+// signing-key lookup live in Code.js.
 function smartboardCheckIdTokenPayload(payload, clientId, allowedEmails, nowSeconds) {
   if (!payload || typeof payload !== "object") throw new Error("invalid payload");
   if (!clientId) throw new Error("missing GOOGLE_OAUTH_CLIENT_ID");
@@ -209,8 +211,18 @@ function smartboardCheckIdTokenPayload(payload, clientId, allowedEmails, nowSeco
     throw new Error("invalid iss");
   }
   if (payload.aud !== clientId) throw new Error("invalid aud");
-  var exp = Number(payload.exp || 0);
-  if (!isFinite(exp) || exp <= nowSeconds) throw new Error("token expired");
+  var exp = payload.exp;
+  if (typeof exp !== "number" || exp <= nowSeconds - 60) {
+    throw new Error("token expired");
+  }
+  if (payload.nbf !== undefined &&
+      (typeof payload.nbf !== "number" || payload.nbf > nowSeconds + 60)) {
+    throw new Error("token not yet valid");
+  }
+  if (payload.iat !== undefined &&
+      (typeof payload.iat !== "number" || payload.iat > nowSeconds + 300)) {
+    throw new Error("invalid iat");
+  }
   if (payload.email_verified !== true && payload.email_verified !== "true") {
     throw new Error("email not verified");
   }
