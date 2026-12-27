@@ -21,7 +21,9 @@
 // and only a live session is handed STATUSBOARD_TOKEN
 // (action=smartboard_token). Extra properties for that:
 //   AVAILABLE_GMAILS, GOOGLE_OAUTH_CLIENT_ID, and the managed
-//   SMARTBOARD_OWNER_SESSIONS / SMARTBOARD_SHARE_SESSIONS.
+//   SMARTBOARD_OWNER_SESSIONS / SMARTBOARD_SHARE_SESSIONS /
+//   GOOGLE_JWKS_JSON (cached Google signing keys for the local
+//   JWT verification below; do not set it by hand).
 
 // Upstream action per section. Most sources still need a dedicated
 // read-only summary action (see README "次に必要な作業"); the action
@@ -42,6 +44,221 @@ var SOURCE_ACTIONS = {
   ai: "statusboard_summary",
   alarm: "statusboard_summary",
 };
+
+// --- Google ID token (JWT) local verification ---
+// Google recommends verifying ID tokens locally with its published
+// keys instead of calling tokeninfo on every sign-in (tokeninfo is
+// a debugging aid). Doing so also keeps sign-in working while the
+// account-wide UrlFetch quota is exhausted: the keys come from the
+// GOOGLE_JWKS_JSON script property (about 1 KB), then from the
+// embedded snapshot below, and UrlFetch is spent only when a token
+// arrives with an unknown kid (key rotation), in which case the
+// fresh JWKS is fetched once through the metered wrapper and saved
+// back to the property. If that fetch fails, verification fails
+// closed; there is no tokeninfo fallback.
+var GOOGLE_JWKS_URL_ = "https://www.googleapis.com/oauth2/v3/certs";
+// Public keys only (fetched 2026-12-28 JST), so a fresh deploy can
+// verify sign-ins before GOOGLE_JWKS_JSON is seeded and even while
+// UrlFetch is exhausted. Rotation is handled by the fetch above.
+var EMBEDDED_GOOGLE_JWKS_ = {
+  keys: [
+    {
+      kid: "943a3a5d7d919625a454e489b75c29adab57acba",
+      kty: "RSA",
+      alg: "RS256",
+      use: "sig",
+      e: "AQAB",
+      n: "pIpnzA2ezyEERJSxiqpLBmMeIqATH-V6iuBtKIibXEyYovujrx8niqTeO6RIyXT6uDUUv0V2kJ8V_iWYFxzXY1BqK9IfcAmjg0XUDoyTVkoyLsF0gj299LH-zw5vCvy8jmamFIZKAbKcQ5hpHvSittM1vl-6vVL-i2GxyGbMA9aY6Hq15NylS1t7ELTYfQimlnvxcb7_DM0cuS5U1SfbCZMCpKhh0nrSlYds240oxpCJOV2rBahs_Ea5c7tezS1nwVC9W_E-bR9TF6BHkC_fv-E8DcWfkI_6geaJzBhINNxBfjx-w1-WUp2Jz3YYFWEfeQjxMqu-Fg6cGxwk7V16uQ",
+    },
+    {
+      kid: "9e7b714e8bfb4ef03bac2570eb322bfb7d686ee9",
+      kty: "RSA",
+      alg: "RS256",
+      use: "sig",
+      e: "AQAB",
+      n: "7O_xgke58DhpSDJRmIMm-u4fcgxyybcqhkKLHesjVvRuhcxYWFUDkb4elTCgEZGH35JXHK0BDZzA1IDuNdum6wnHFC9emCtE0j781ZPVdpK40qBB_tCk05iJrBaeL92Ep4AznwgCUI0ETQkZHnRcHDn2u-XDlABu1a9nfi3ZNL-JYZEBioielRWvIST64Q7EADp8VglvLQTTNcIYXYSoySBlI4YLipMwJYlw49Skac2IunodvJB6z8Z8VcZKvM87uC00CZMfi6ZuIN7Qjval66BIgamM4sJ6W6aUHDFfCiDOuEQtsXo5ItWg70fItLeTpss1_pJdxkM0nzfx6ccmQQ",
+    },
+  ],
+};
+
+function base64UrlDecode_(text) {
+  if (typeof text !== "string" || !/^[A-Za-z0-9_-]*$/.test(text)) return null;
+  if (text.length % 4 === 1) return null;
+  var alphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  var bytes = [];
+  var buffer = 0;
+  var bits = 0;
+  for (var i = 0; i < text.length; i++) {
+    buffer = (buffer << 6) | alphabet.indexOf(text[i]);
+    bits += 6;
+    if (bits >= 8) {
+      bits -= 8;
+      bytes.push((buffer >> bits) & 0xff);
+    }
+  }
+  return bytes;
+}
+
+function decodeJwtJson_(part) {
+  var bytes = base64UrlDecode_(part);
+  if (!bytes) return null;
+  try {
+    var escaped = bytes.map(function (byte) {
+      return "%" + ("0" + byte.toString(16)).slice(-2);
+    }).join("");
+    var parsed = JSON.parse(decodeURIComponent(escaped));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch (err) {
+    return null;
+  }
+}
+
+function parseJwks_(raw) {
+  var parsed = raw;
+  if (typeof raw === "string") {
+    try {
+      parsed = JSON.parse(raw);
+    } catch (err) {
+      return [];
+    }
+  }
+  var keys = parsed && Array.isArray(parsed.keys) ? parsed.keys : [];
+  return keys.filter(function (key) {
+    return key
+      && key.kty === "RSA"
+      && (key.use === undefined || key.use === "sig")
+      && (key.alg === undefined || key.alg === "RS256")
+      && typeof key.kid === "string" && key.kid
+      && typeof key.n === "string" && key.n
+      && typeof key.e === "string" && key.e;
+  });
+}
+
+function findJwk_(keys, kid) {
+  for (var i = 0; i < keys.length; i++) {
+    if (keys[i].kid === kid) return keys[i];
+  }
+  return null;
+}
+
+function googleSigningKey_(kid, props) {
+  var stored = findJwk_(parseJwks_(props.getProperty("GOOGLE_JWKS_JSON")), kid);
+  if (stored) return stored;
+  var embedded = findJwk_(parseJwks_(EMBEDDED_GOOGLE_JWKS_), kid);
+  if (embedded) return embedded;
+  // Unknown kid: the keys have rotated. Fetch the current JWKS
+  // once (the only UrlFetch this verification ever spends) and
+  // cache it in the script property for later sign-ins.
+  try {
+    var res = meteredUrlFetch_(GOOGLE_JWKS_URL_, { muteHttpExceptions: true });
+    if (res.getResponseCode() !== 200) return null;
+    var text = res.getContentText();
+    var keys = parseJwks_(text);
+    if (!keys.length) return null;
+    props.setProperty("GOOGLE_JWKS_JSON", text);
+    return findJwk_(keys, kid);
+  } catch (err) {
+    return null;
+  }
+}
+
+function bytesToBigInt_(bytes) {
+  var value = BigInt(0);
+  for (var i = 0; i < bytes.length; i++) {
+    value = value * BigInt(256) + BigInt(bytes[i]);
+  }
+  return value;
+}
+
+function bigIntToBytes_(value, length) {
+  var bytes = new Array(length).fill(0);
+  var rest = value;
+  for (var i = length - 1; i >= 0 && rest > BigInt(0); i--) {
+    bytes[i] = Number(rest % BigInt(256));
+    rest /= BigInt(256);
+  }
+  return rest === BigInt(0) ? bytes : null;
+}
+
+function modPow_(base, exponent, modulus) {
+  var result = BigInt(1);
+  var factor = base % modulus;
+  var exp = exponent;
+  while (exp > BigInt(0)) {
+    if (exp % BigInt(2) === BigInt(1)) result = (result * factor) % modulus;
+    exp /= BigInt(2);
+    if (exp > BigInt(0)) factor = (factor * factor) % modulus;
+  }
+  return result;
+}
+
+// RS256 = RSASSA-PKCS1-v1_5 with SHA-256. The expected encoded
+// message is built in full and compared byte for byte, so padding
+// tricks have nowhere to hide.
+var SHA256_DIGEST_INFO_PREFIX_ = [
+  0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01,
+  0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
+];
+
+function verifyRs256_(signingInput, signature, key) {
+  var modulusBytes = base64UrlDecode_(key.n);
+  var exponentBytes = base64UrlDecode_(key.e);
+  if (!modulusBytes || !exponentBytes) return false;
+  if (signature.length !== modulusBytes.length) return false;
+  var modulus = bytesToBigInt_(modulusBytes);
+  var exponent = bytesToBigInt_(exponentBytes);
+  var signatureValue = bytesToBigInt_(signature);
+  if (modulus <= BigInt(0) || exponent <= BigInt(0) || signatureValue >= modulus) {
+    return false;
+  }
+  var encoded = bigIntToBytes_(
+    modPow_(signatureValue, exponent, modulus),
+    modulusBytes.length
+  );
+  if (!encoded) return false;
+  var digest = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    signingInput,
+    Utilities.Charset.UTF_8
+  ).map(function (byte) { return byte & 0xff; });
+  var tail = SHA256_DIGEST_INFO_PREFIX_.concat(digest);
+  var paddingLength = modulusBytes.length - tail.length - 3;
+  if (paddingLength < 8) return false;
+  var expected = [0x00, 0x01]
+    .concat(new Array(paddingLength).fill(0xff))
+    .concat([0x00], tail);
+  var diff = 0;
+  for (var i = 0; i < expected.length; i++) diff |= encoded[i] ^ expected[i];
+  return diff === 0;
+}
+
+// Throws on any verification failure; returns the allowed email.
+// Claim checks (iss / aud / exp / nbf / iat / email_verified /
+// allowlist) live in smartboardCheckIdTokenPayload (auth.js) and
+// run before the signature check, so a token with bad claims
+// never spends the unknown-kid JWKS fetch.
+function smartboardVerifyIdToken_(idToken, props) {
+  if (!idToken) throw new Error("missing id token");
+  var parts = String(idToken).split(".");
+  var header = parts.length === 3 ? decodeJwtJson_(parts[0]) : null;
+  var payload = parts.length === 3 ? decodeJwtJson_(parts[1]) : null;
+  var signature = parts.length === 3 ? base64UrlDecode_(parts[2]) : null;
+  if (!header || !payload || !signature || !signature.length ||
+      header.alg !== "RS256" || typeof header.kid !== "string" || !header.kid) {
+    throw new Error("token verification failed");
+  }
+  var email = smartboardCheckIdTokenPayload(
+    payload,
+    props.getProperty("GOOGLE_OAUTH_CLIENT_ID"),
+    String(props.getProperty("AVAILABLE_GMAILS") || "").split(","),
+    Math.floor(Date.now() / 1000)
+  );
+  var key = googleSigningKey_(header.kid, props);
+  if (!key || !verifyRs256_(parts[0] + "." + parts[1], signature, key)) {
+    throw new Error("token verification failed");
+  }
+  return email;
+}
 
 function smartboardAuth(props) {
   return createSmartboardAuth({
@@ -64,21 +281,7 @@ function smartboardAuth(props) {
       return props.getProperty("STATUSBOARD_TOKEN");
     },
     verifyIdToken: function (idToken) {
-      if (!idToken) throw new Error("missing id token");
-      var response = UrlFetchApp.fetch(
-        "https://oauth2.googleapis.com/tokeninfo?id_token=" +
-          encodeURIComponent(idToken),
-        { muteHttpExceptions: true }
-      );
-      if (response.getResponseCode() !== 200) {
-        throw new Error("token verification failed");
-      }
-      return smartboardCheckIdTokenPayload(
-        JSON.parse(response.getContentText()),
-        props.getProperty("GOOGLE_OAUTH_CLIENT_ID"),
-        String(props.getProperty("AVAILABLE_GMAILS") || "").split(","),
-        Math.floor(Date.now() / 1000)
-      );
+      return smartboardVerifyIdToken_(idToken, props);
     },
   });
 }
@@ -384,18 +587,10 @@ function meteredUrlFetchAll_(requests) {
   return UrlFetchApp.fetchAll(requests);
 }
 
-// The smartboard sign-in path fetches once per exchange_session: the
-// Google tokeninfo verification inside smartboardAuth (which throws
-// before fetching when id_token is missing; no other smartboard
-// action fetches). Count that fetch at the handleSmartboardAction
-// entry point so the auth code itself stays untouched.
-var handleSmartboardActionOriginal_ = handleSmartboardAction;
-handleSmartboardAction = function (params, props) {
-  if (params && params.action === "exchange_session" && params.id_token) {
-    recordUrlFetch_(1);
-  }
-  return handleSmartboardActionOriginal_(params, props);
-};
+// Smartboard sign-in verifies the Google ID token locally, so a
+// known-kid exchange_session spends no UrlFetch at all. The only
+// fetch it can spend is the unknown-kid JWKS refresh, which
+// meteredUrlFetch_ already counts; no entry-point counting here.
 
 function jsonResponse(body) {
   return ContentService.createTextOutput(JSON.stringify(body)).setMimeType(
@@ -415,5 +610,6 @@ if (typeof module !== "undefined" && module.exports) {
     getUrlFetchStats_: getUrlFetchStats_,
     meteredUrlFetch_: meteredUrlFetch_,
     meteredUrlFetchAll_: meteredUrlFetchAll_,
+    smartboardVerifyIdToken_: smartboardVerifyIdToken_,
   };
 }

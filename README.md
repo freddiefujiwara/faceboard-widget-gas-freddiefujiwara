@@ -110,6 +110,7 @@ GET <statusboard-gas /exec>?token=<STATUSBOARD_TOKEN>
 | `<SECTION>_GAS_TOKEN` | そのソース用の読み取り専用トークン（必要な場合） |
 | `AVAILABLE_GMAILS` | /smartboard へGoogleログインできるメールアドレス（カンマ区切り） |
 | `GOOGLE_OAUTH_CLIENT_ID` | Google IDトークン検証用のクライアントID |
+| `GOOGLE_JWKS_JSON` | 管理用（自動生成）。Googleの署名鍵キャッシュ。IDトークンはローカルでRS256検証し、未知の`kid`のときだけ鍵を1回取得してここへ保存する。手で設定しない |
 | `SMARTBOARD_OWNER_SESSIONS` | 管理用（自動生成）。Googleログインのセッションをハッシュで保持 |
 | `SMARTBOARD_SHARE_SESSIONS` | 管理用（自動生成）。マジックリンクのセッションをハッシュで保持 |
 
