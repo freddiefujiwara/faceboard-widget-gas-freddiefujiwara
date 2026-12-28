@@ -132,23 +132,24 @@ describe("UrlFetch meter (pending/flush)", () => {
     expect(store["urlfetch_count_2026-12-21"]).toBe("50");
   });
 
-  it("flushes after 10+ seconds only once 20 are pending", () => {
+  it("flush minimum is 1: flushes after 10+ seconds", () => {
     meteredUrlFetch_("https://example.com/");
     vi.setSystemTime(new Date("2026-12-22T05:00:10+09:00"));
     meteredUrlFetch_("https://example.com/");
-    // 10 seconds elapsed but only 2 pending: no Properties write.
-    expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
-    recordUrlFetch_(17); // 19 pending, still below the threshold
-    expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
-    meteredUrlFetch_("https://example.com/"); // 20 pending and 10+ seconds
+    expect(store["urlfetch_count_2026-12-21"]).toBe("2");
+    recordUrlFetch_(17);
+    meteredUrlFetch_("https://example.com/");
+    flushUrlFetchCount_();
     expect(store["urlfetch_count_2026-12-21"]).toBe("20");
   });
 
-  it("discards fewer than 20 pending at exit, flushes 20 or more", () => {
-    meteredUrlFetch_("https://example.com/");
+  it("exit flush writes even a single pending count", () => {
     flushUrlFetchCountAtExit_();
     expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
-    recordUrlFetch_(20);
+    meteredUrlFetch_("https://example.com/");
+    flushUrlFetchCountAtExit_();
+    expect(store["urlfetch_count_2026-12-21"]).toBe("1");
+    recordUrlFetch_(19);
     flushUrlFetchCountAtExit_();
     expect(store["urlfetch_count_2026-12-21"]).toBe("20");
   });
@@ -251,16 +252,15 @@ describe("UrlFetch meter (pending/flush)", () => {
     }
   });
 
-  it("discards <20 pending at doGet exit, flushes 20 (aggregate path)", () => {
+  it("records a single pending count at doGet exit (aggregate path)", () => {
     store["TASKS_GAS_URL"] = "https://example.com/exec";
     const res = doGet({ parameter: { token: "test-token" } });
     expect(JSON.parse(res.content).ok).toBe(true);
     expect(globalThis.UrlFetchApp.fetchAll).toHaveBeenCalledTimes(1);
-    // One fetchAll request pending at exit: discarded, not written.
-    expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
-    recordUrlFetch_(19);
+    // Flush minimum is 1: one fetchAll request is recorded at exit.
+    expect(store["urlfetch_count_2026-12-21"]).toBe("1");
+    recordUrlFetch_(18);
     doGet({ parameter: { token: "test-token" } });
-    // 19 buffered + 1 aggregate request = 20, flushed at exit.
     expect(store["urlfetch_count_2026-12-21"]).toBe("20");
   });
 
@@ -416,9 +416,9 @@ describe("UrlFetch meter (pending/flush)", () => {
     });
     expect(JSON.parse(second.content).session_token).toBeTruthy();
     expect(globalThis.UrlFetchApp.fetch).toHaveBeenCalledTimes(1);
-    // The single metered JWKS fetch stays pending (<20) and is
-    // discarded at exit, so no count is written.
-    expect(store["urlfetch_count_2026-12-21"]).toBeUndefined();
+    // Flush minimum is 1: the single metered JWKS fetch is
+    // recorded at exit.
+    expect(store["urlfetch_count_2026-12-21"]).toBe("1");
   });
 
   it("fails closed when the unknown-kid JWKS fetch fails", () => {
