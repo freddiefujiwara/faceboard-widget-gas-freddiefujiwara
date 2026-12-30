@@ -20,22 +20,22 @@ const SAMPLE = {
   },
   boardUrl: "https://github.com/freddiefujiwara/faceboard-widget",
   launchers: [
+    {"name":"Pay","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4b3.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Pay"},
+    {"name":"Home control","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f3e0.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Home%20control"},
+    {"name":"Self-Dev","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/270f.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Self-Dev"},
+    {"name":"Mobility","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f697.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Mobility"},
+    {"name":"Photo&Video","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f7.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Photo%26Video"},
+    {"name":"Food&health","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2615.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Food%26health"},
+    {"name":"SNS","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/269b.png","type":"shortcut","url":"shortcuts://run-shortcut?name=SNS"},
+    {"name":"Development","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4bb.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Development"},
     {"name":"Calendar","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4c5.png","type":"web","url":"https://calendar.google.com/"},
     {"name":"Mail","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4e7.png","type":"web","url":"https://mail.google.com/"},
     {"name":"Maps","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f5fa.png","type":"app","url":"comgooglemaps://"},
     {"name":"Weather","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/26c5.png","type":"web","url":"https://weather.yahoo.co.jp/"},
     {"name":"Tasks","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2705.png","type":"web","url":"https://tasks.google.com/"},
-    {"name":"Development","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4dd.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Development"},
-    {"name":"Drive","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4c1.png","type":"web","url":"https://drive.google.com/"},
-    {"name":"Photos","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f7.png","type":"web","url":"https://photos.google.com/"},
-    {"name":"GitHub","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4bb.png","type":"web","url":"https://github.com/"},
     {"name":"ChatGPT","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4ac.png","type":"web","url":"https://chatgpt.com/"},
     {"name":"Gemini","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2728.png","type":"web","url":"https://gemini.google.com/"},
-    {"name":"Claude","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f916.png","type":"web","url":"https://claude.ai/"},
-    {"name":"YouTube","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/25b6.png","type":"web","url":"https://www.youtube.com/"},
-    {"name":"Instagram","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f8.png","type":"web","url":"https://www.instagram.com/"},
-    {"name":"Self-Dev","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f522.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Self-Dev"},
-    {"name":"News","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f0.png","type":"web","url":"https://news.google.com/"}
+    {"name":"Claude","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f916.png","type":"web","url":"https://claude.ai/"}
   ]
 };
 
