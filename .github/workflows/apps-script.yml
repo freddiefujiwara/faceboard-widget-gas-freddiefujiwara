@@ -1,8 +1,21 @@
-name: Private feed staging check
+name: Apps Script CI
 
 on:
+  pull_request:
   push:
-    branches: [verify-private-drive-feed-stage]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Apps Script environment
+        type: choice
+        options: [staging, production]
+        default: staging
+        required: true
+      first_deploy:
+        description: Create a deployment only if no versioned deployment exists
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -23,10 +36,16 @@ jobs:
 
   deploy:
     needs: test
-    if: github.ref == 'refs/heads/verify-private-drive-feed-stage'
-    environment: staging
+    # Push to main (i.e. after a PR merge) updates the existing production
+    # deployment once tests pass, like weather-gas. Pull requests never
+    # deploy. Manual dispatch can test a branch in staging; production stays on main.
+    if: >-
+      (github.ref == 'refs/heads/main' && github.event_name == 'push') ||
+      (github.event_name == 'workflow_dispatch' &&
+      (inputs.target == 'staging' || (github.ref == 'refs/heads/main' && inputs.target == 'production')))
+    environment: ${{ github.event_name == 'push' && 'production' || inputs.target }}
     concurrency:
-      group: apps-script-staging
+      group: apps-script-${{ github.event_name == 'push' && 'production' || inputs.target }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -45,7 +64,7 @@ jobs:
           SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
           DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
           DEPLOY_ENABLED: ${{ vars.GAS_DEPLOY_ENABLED }}
-          FIRST_DEPLOY: 'false'
+          FIRST_DEPLOY: ${{ github.event_name == 'push' && 'false' || inputs.first_deploy }}
         shell: bash
         run: |
           set -euo pipefail
