@@ -22,7 +22,17 @@ The shortcut names in the URLs do not end in a period. On my iPhone, adding a pe
 
 Clients must only open URLs on a user tap. The client decides how to open each type. Actual launch behavior needs a device test.
 
-There is no private data in the sample. A real personal feed must be authenticated.
+There is no private data in the sample. The plain Web App URL always returns the sample.
+
+## Personal feed
+
+1. Save a copy of the JSON feed as a private Google Drive file, for example `faceboard-widget-feed.json`.
+2. In Apps Script Project Settings, set `WIDGET_FEED_FILE_ID` to the file ID and `WIDGET_FEED_TOKEN` to a long random token. Keep the file and token private. Do not commit either value.
+3. Authorize read-only Google Drive access for this script when Google asks.
+4. Set the widget feed URL to the deployed Web App URL plus `?token=YOUR_TOKEN`.
+5. Edit the same Drive file. The next request reads the current file. No code change or deploy is needed.
+
+The file must follow the feed contract above. A wrong token or invalid file returns an error, so the client can keep its last good cached feed. The public sample never reads the Drive file. Keep the token URL private, including in logs and screenshots.
 
 The old Statusboard and Smartboard API is retired in this version. The sample makes no UrlFetch requests.
 

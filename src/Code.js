@@ -39,10 +39,33 @@ const SAMPLE = {
   ]
 };
 
+// Personal data is never returned by the public sample URL.
+function readPrivateFeed(token) {
+  const properties = PropertiesService.getScriptProperties();
+  const expected = properties.getProperty("WIDGET_FEED_TOKEN");
+  const fileId = properties.getProperty("WIDGET_FEED_FILE_ID");
+  if (!expected || !fileId || typeof token !== "string" || token !== expected) {
+    return {ok: false, error: "unauthorized"};
+  }
+  try {
+    const raw = DriveApp.getFileById(fileId).getBlob().getDataAsString("UTF-8");
+    const feed = JSON.parse(raw);
+    if (!feed || feed.version !== 1 || !feed.board || !Array.isArray(feed.board.objects) ||
+        !Array.isArray(feed.launchers) || feed.launchers.length !== 16) {
+      return {ok: false, error: "invalid_feed"};
+    }
+    return feed;
+  } catch (_) {
+    return {ok: false, error: "invalid_feed"};
+  }
+}
+
 function doGet(e) {
   const action = e?.parameter?.action;
-  const body = !action || action === "widget"
-    ? SAMPLE : { ok: false, error: "unsupported_action" };
+  const token = e?.parameter?.token;
+  const body = action && action !== "widget"
+    ? {ok: false, error: "unsupported_action"}
+    : token === undefined ? SAMPLE : readPrivateFeed(token);
   return ContentService.createTextOutput(JSON.stringify(body))
     .setMimeType(ContentService.MimeType.JSON);
 }
