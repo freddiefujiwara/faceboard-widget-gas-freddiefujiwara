@@ -28,7 +28,7 @@ There is no private data in the sample. The plain Web App URL always returns the
 
 1. Save a copy of the JSON feed as a private Google Drive file, for example `faceboard-widget-feed.json`.
 2. In Apps Script Project Settings, set `WIDGET_FEED_FILE_ID` to the file ID and `WIDGET_FEED_TOKEN` to a long random token. Keep the file and token private. Do not commit either value.
-3. Authorize read-only Google Drive access for this script when Google asks.
+3. Run `verifyPrivateFeed` in the Apps Script editor. Authorize read-only Google Drive access when Google asks. The execution log should say the feed is valid.
 4. Set the widget feed URL to the deployed Web App URL plus `?token=YOUR_TOKEN`.
 5. Edit the same Drive file. The next request reads the current file. No code change or deploy is needed.
 

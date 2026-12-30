@@ -80,4 +80,9 @@ test('private Drive feed is read only with the configured token and reflects fil
     raw=bad;assert.deepEqual(get({token:expected}),{ok:false,error:"invalid_feed"});
   }
   throwRead=true;assert.deepEqual(get({token:expected}),{ok:false,error:"invalid_feed"});
+  assert.throws(()=>ctx.verifyPrivateFeed(),/read failure/);
+  throwRead=false;raw=JSON.stringify(privateFeed);
+  assert.equal(ctx.verifyPrivateFeed(),true);
+  fileId="";assert.throws(()=>ctx.verifyPrivateFeed(),/Set the widget feed/);
+  fileId="test-feed-file";expected="";assert.throws(()=>ctx.verifyPrivateFeed(),/Set the widget feed/);
 });
