@@ -9,7 +9,15 @@ Open the Apps Script Web App URL. It returns public sample JSON.
 - `version`: Feed version (1)
 - `board`: Board JSON (a static Faceboard face and message)
 - `boardUrl`: Link opened when you tap the board
-- `launchers`: 16 items in row order, each with `name`, `icon` (HTTPS PNG URL), and `url` (launch target)
+- `launchers`: 16 items in row order, each with `name`, `icon` (HTTPS PNG URL), `type` (app, web, or shortcut), and `url` (launch target)
+
+### Launcher types
+
+- `app`: a native app URL, e.g. `comgooglemaps://` (Google Maps).
+- `web`: an HTTPS web page, e.g. `https://github.com/`.
+- `shortcut`: `shortcuts://run-shortcut?name=Development` (the shortcut must exist on the phone).
+
+Clients must only open URLs on a user tap. The client decides how to open each type. Actual launch behavior needs a device test.
 
 There is no private data in the sample. A real personal feed must be authenticated.
 

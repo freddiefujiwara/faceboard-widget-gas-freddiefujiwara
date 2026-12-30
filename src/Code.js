@@ -20,22 +20,22 @@ const SAMPLE = {
   },
   boardUrl: "https://github.com/freddiefujiwara/faceboard-widget",
   launchers: [
-    {"name":"Calendar","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4c5.png","url":"https://calendar.google.com/"},
-    {"name":"Mail","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4e7.png","url":"https://mail.google.com/"},
-    {"name":"Maps","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f5fa.png","url":"https://maps.google.com/"},
-    {"name":"Weather","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/26c5.png","url":"https://weather.yahoo.co.jp/"},
-    {"name":"Tasks","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2705.png","url":"https://tasks.google.com/"},
-    {"name":"Notes","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4dd.png","url":"https://keep.google.com/"},
-    {"name":"Drive","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4c1.png","url":"https://drive.google.com/"},
-    {"name":"Photos","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f7.png","url":"https://photos.google.com/"},
-    {"name":"GitHub","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4bb.png","url":"https://github.com/"},
-    {"name":"ChatGPT","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4ac.png","url":"https://chatgpt.com/"},
-    {"name":"Gemini","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2728.png","url":"https://gemini.google.com/"},
-    {"name":"Claude","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f916.png","url":"https://claude.ai/"},
-    {"name":"YouTube","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/25b6.png","url":"https://www.youtube.com/"},
-    {"name":"Instagram","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f8.png","url":"https://www.instagram.com/"},
-    {"name":"Calculator","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f522.png","url":"https://www.google.com/search?q=calculator"},
-    {"name":"News","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f0.png","url":"https://news.google.com/"}
+    {"name":"Calendar","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4c5.png","type":"web","url":"https://calendar.google.com/"},
+    {"name":"Mail","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4e7.png","type":"web","url":"https://mail.google.com/"},
+    {"name":"Maps","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f5fa.png","type":"app","url":"comgooglemaps://"},
+    {"name":"Weather","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/26c5.png","type":"web","url":"https://weather.yahoo.co.jp/"},
+    {"name":"Tasks","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2705.png","type":"web","url":"https://tasks.google.com/"},
+    {"name":"Development","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4dd.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Development"},
+    {"name":"Drive","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4c1.png","type":"web","url":"https://drive.google.com/"},
+    {"name":"Photos","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f7.png","type":"web","url":"https://photos.google.com/"},
+    {"name":"GitHub","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4bb.png","type":"web","url":"https://github.com/"},
+    {"name":"ChatGPT","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4ac.png","type":"web","url":"https://chatgpt.com/"},
+    {"name":"Gemini","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2728.png","type":"web","url":"https://gemini.google.com/"},
+    {"name":"Claude","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f916.png","type":"web","url":"https://claude.ai/"},
+    {"name":"YouTube","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/25b6.png","type":"web","url":"https://www.youtube.com/"},
+    {"name":"Instagram","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f8.png","type":"web","url":"https://www.instagram.com/"},
+    {"name":"Self-Dev","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f522.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Self-Dev"},
+    {"name":"News","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f0.png","type":"web","url":"https://news.google.com/"}
   ]
 };
 
