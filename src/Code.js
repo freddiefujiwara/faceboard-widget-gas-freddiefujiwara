@@ -48,16 +48,33 @@ function readPrivateFeed(token) {
     return {ok: false, error: "unauthorized"};
   }
   try {
-    const raw = DriveApp.getFileById(fileId).getBlob().getDataAsString("UTF-8");
-    const feed = JSON.parse(raw);
-    if (!feed || feed.version !== 1 || !feed.board || !Array.isArray(feed.board.objects) ||
-        !Array.isArray(feed.launchers) || feed.launchers.length !== 16) {
-      return {ok: false, error: "invalid_feed"};
-    }
-    return feed;
+    return loadDriveFeed_(fileId);
   } catch (_) {
     return {ok: false, error: "invalid_feed"};
   }
+}
+
+// Run only from the Apps Script editor to check authorization and file format.
+// The web endpoint never prints Drive errors or private data.
+function verifyPrivateFeed() {
+  const properties = PropertiesService.getScriptProperties();
+  const fileId = properties.getProperty("WIDGET_FEED_FILE_ID");
+  if (!fileId || !properties.getProperty("WIDGET_FEED_TOKEN")) {
+    throw new Error("Set the widget feed file ID and token first.");
+  }
+  loadDriveFeed_(fileId);
+  console.log("Private widget feed is valid.");
+  return true;
+}
+
+function loadDriveFeed_(fileId) {
+  const raw = DriveApp.getFileById(fileId).getBlob().getDataAsString("UTF-8");
+  const feed = JSON.parse(raw);
+  if (!feed || feed.version !== 1 || !feed.board || !Array.isArray(feed.board.objects) ||
+      !Array.isArray(feed.launchers) || feed.launchers.length !== 16) {
+    throw new Error("Invalid widget feed format.");
+  }
+  return feed;
 }
 
 function doGet(e) {
