@@ -21,11 +21,11 @@ const SAMPLE = {
   boardUrl: "https://github.com/freddiefujiwara/faceboard-widget",
   launchers: [
     {"name":"Pay","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4b3.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Pay"},
-    {"name":"Home control","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f3e0.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Home%20control"},
+    {"name":"Home.control","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f3e0.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Home.control"},
     {"name":"Self-Dev","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/270f.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Self-Dev"},
     {"name":"Mobility","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f697.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Mobility"},
-    {"name":"Photo&Video","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f7.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Photo%26Video"},
-    {"name":"Food&health","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2615.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Food%26health"},
+    {"name":"Photo.Video","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4f7.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Photo.Video"},
+    {"name":"Food.health","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2615.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Food.health"},
     {"name":"SNS","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/269b.png","type":"shortcut","url":"shortcuts://run-shortcut?name=SNS"},
     {"name":"Development","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4bb.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Development"},
     {"name":"Calendar","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4c5.png","type":"web","url":"https://calendar.google.com/"},
@@ -39,10 +39,50 @@ const SAMPLE = {
   ]
 };
 
+// Personal data is never returned by the public sample URL.
+function readPrivateFeed(token) {
+  const properties = PropertiesService.getScriptProperties();
+  const expected = properties.getProperty("WIDGET_FEED_TOKEN");
+  const fileId = properties.getProperty("WIDGET_FEED_FILE_ID");
+  if (!expected || !fileId || typeof token !== "string" || token !== expected) {
+    return {ok: false, error: "unauthorized"};
+  }
+  try {
+    return loadDriveFeed_(fileId);
+  } catch (_) {
+    return {ok: false, error: "invalid_feed"};
+  }
+}
+
+// Run only from the Apps Script editor to check authorization and file format.
+// The web endpoint never prints Drive errors or private data.
+function verifyPrivateFeed() {
+  const properties = PropertiesService.getScriptProperties();
+  const fileId = properties.getProperty("WIDGET_FEED_FILE_ID");
+  if (!fileId || !properties.getProperty("WIDGET_FEED_TOKEN")) {
+    throw new Error("Set the widget feed file ID and token first.");
+  }
+  loadDriveFeed_(fileId);
+  console.log("Private widget feed is valid.");
+  return true;
+}
+
+function loadDriveFeed_(fileId) {
+  const raw = DriveApp.getFileById(fileId).getBlob().getDataAsString("UTF-8");
+  const feed = JSON.parse(raw);
+  if (!feed || feed.version !== 1 || !feed.board || !Array.isArray(feed.board.objects) ||
+      !Array.isArray(feed.launchers) || feed.launchers.length !== 16) {
+    throw new Error("Invalid widget feed format.");
+  }
+  return feed;
+}
+
 function doGet(e) {
   const action = e?.parameter?.action;
-  const body = !action || action === "widget"
-    ? SAMPLE : { ok: false, error: "unsupported_action" };
+  const token = e?.parameter?.token;
+  const body = action && action !== "widget"
+    ? {ok: false, error: "unsupported_action"}
+    : token === undefined ? SAMPLE : readPrivateFeed(token);
   return ContentService.createTextOutput(JSON.stringify(body))
     .setMimeType(ContentService.MimeType.JSON);
 }
