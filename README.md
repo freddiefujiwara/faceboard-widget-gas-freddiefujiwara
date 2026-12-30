@@ -17,6 +17,9 @@ Open the Apps Script Web App URL. It returns public sample JSON.
 - `web`: an HTTPS web page, e.g. `https://github.com/`.
 - `shortcut`: `shortcuts://run-shortcut?name=Development` (the shortcut must exist on the phone).
 
+The first two rows match my eight Shortcuts menus. The last two rows keep app and web examples.
+The shortcut names in the URLs do not end in a period. On my iPhone, adding a period to the installed shortcut name is a temporary workaround for an external launch issue. This is not a change to the URL format.
+
 Clients must only open URLs on a user tap. The client decides how to open each type. Actual launch behavior needs a device test.
 
 There is no private data in the sample. A real personal feed must be authenticated.

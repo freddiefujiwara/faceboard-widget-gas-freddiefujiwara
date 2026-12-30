@@ -28,6 +28,11 @@ test('Apps Script doGet returns a JSON feed with no service or secret access', (
   assert.match(feed.boardUrl, /^https:\/\//);
   assert.equal(feed.launchers.length, 16);
   assert.equal(new Set(feed.launchers.map(x=>x.name)).size, 16);
+  const shortcutNames = ["Pay","Home control","Self-Dev","Mobility","Photo&Video","Food&health","SNS","Development"];
+  assert.deepEqual(feed.launchers.slice(0,8).map(x=>x.name), shortcutNames);
+  assert.deepEqual(feed.launchers.slice(0,8).map(x=>x.type), Array(8).fill("shortcut"));
+  assert.deepEqual(feed.launchers.slice(0,8).map(x=>x.url), shortcutNames.map(name=>"shortcuts://run-shortcut?name="+encodeURIComponent(name)));
+  assert.deepEqual(feed.launchers.slice(8).map(x=>x.name), ["Calendar","Mail","Maps","Weather","Tasks","ChatGPT","Gemini","Claude"]);
   assert.deepEqual([...new Set(feed.launchers.map(x=>x.type))].sort(), ["app","shortcut","web"]);
   for (const i of feed.launchers) {
     assert.deepEqual(Object.keys(i), ['name','icon','type','url']);
