@@ -1,1 +1,1 @@
-{"description":"Aggregator API (Google Apps Script) for the StatusBoard widget","devDependencies":{"@vitest/coverage-v8":"^2.1.8","vitest":"^2.1.8"},"name":"statusboard-gas","private":true,"scripts":{"test":"vitest run --coverage"}}
+{"name":"faceboard-widget-gas-freddiefujiwara","private":true,"description":"Freddie Fujiwara's Faceboard Widget data source","scripts":{"test":"node --experimental-test-coverage --test --test-coverage-lines=100 --test-coverage-functions=100 --test-coverage-branches=100 tests/*.test.mjs"},"devDependencies":{"board-json":"1.0.1"}}

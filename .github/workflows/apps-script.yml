@@ -30,7 +30,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
+          node-version: '24'
       - run: npm install --ignore-scripts
       - run: npm test
 
@@ -38,12 +38,11 @@ jobs:
     needs: test
     # Push to main (i.e. after a PR merge) updates the existing production
     # deployment once tests pass, like weather-gas. Pull requests never
-    # deploy. Manual dispatch can still target staging or production.
+    # deploy. Manual dispatch can test a branch in staging; production stays on main.
     if: >-
-      github.ref == 'refs/heads/main' &&
-      (github.event_name == 'push' ||
+      (github.ref == 'refs/heads/main' && github.event_name == 'push') ||
       (github.event_name == 'workflow_dispatch' &&
-      (inputs.target == 'staging' || inputs.target == 'production')))
+      (inputs.target == 'staging' || (github.ref == 'refs/heads/main' && inputs.target == 'production')))
     environment: ${{ github.event_name == 'push' && 'production' || inputs.target }}
     concurrency:
       group: apps-script-${{ github.event_name == 'push' && 'production' || inputs.target }}
@@ -56,7 +55,7 @@ jobs:
           persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
         with:
-          node-version: '22'
+          node-version: '24'
       - name: Install clasp
         run: npm install --global --ignore-scripts @google/clasp@3.4.1
       - name: Push and deploy the tested version
