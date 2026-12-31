@@ -20,21 +20,24 @@ test('Apps Script doGet returns a JSON feed with no service or secret access', (
   assert.equal(first.mime, 'application/json');
   const feed = JSON.parse(first.body);
   assert.equal(feed.version, 1);
-  assert.equal(feed.board.schema, 2);
-  assert.equal(feed.board.orientation, 'landscape');
-  assert.deepEqual(validateBoard(feed.board).objects.map(x=>x.id), feed.board.objects.map(x=>x.id));
-  assert.ok(feed.board.objects.some(x=>x.id==='face'));
-  assert.ok(feed.board.objects.every(x=>!x.animation));
-  assert.match(feed.boardUrl, /^https:\/\//);
-  assert.equal(feed.launchers.length, 16);
-  assert.equal(new Set(feed.launchers.map(x=>x.name)).size, 16);
+  assert.equal(feed.slots[0].board.schema, 2);
+  assert.equal(feed.slots[0].board.orientation, 'landscape');
+  assert.deepEqual(validateBoard(feed.slots[0].board).objects.map(x=>x.id), feed.slots[0].board.objects.map(x=>x.id));
+  assert.ok(feed.slots[0].board.objects.some(x=>x.id==='face'));
+  assert.ok(feed.slots[0].board.objects.every(x=>!x.animation));
+  assert.match(feed.slots[0].url, /^https:\/\//);
+  assert.deepEqual(feed.slots.map(x=>[x.type,x.weight]), [['board',430],['icon-grid',770]]);
+  assert.equal(feed.slots[1].columns, 4);
+  assert.deepEqual(Object.keys(feed), ['version','slots']);
+  assert.equal(feed.slots[1].launchers.length, 16);
+  assert.equal(new Set(feed.slots[1].launchers.map(x=>x.name)).size, 16);
   const shortcutNames = ["Pay","Home.control","Self-Dev","Mobility","Photo.Video","Food.health","SNS","Development"];
-  assert.deepEqual(feed.launchers.slice(0,8).map(x=>x.name), shortcutNames);
-  assert.deepEqual(feed.launchers.slice(0,8).map(x=>x.type), Array(8).fill("shortcut"));
-  assert.deepEqual(feed.launchers.slice(0,8).map(x=>x.url), shortcutNames.map(name=>"shortcuts://run-shortcut?name="+encodeURIComponent(name)));
-  assert.deepEqual(feed.launchers.slice(8).map(x=>x.name), ["Calendar","Mail","Maps","Weather","Tasks","ChatGPT","Gemini","Claude"]);
-  assert.deepEqual([...new Set(feed.launchers.map(x=>x.type))].sort(), ["app","shortcut","web"]);
-  for (const i of feed.launchers) {
+  assert.deepEqual(feed.slots[1].launchers.slice(0,8).map(x=>x.name), shortcutNames);
+  assert.deepEqual(feed.slots[1].launchers.slice(0,8).map(x=>x.type), Array(8).fill("shortcut"));
+  assert.deepEqual(feed.slots[1].launchers.slice(0,8).map(x=>x.url), shortcutNames.map(name=>"shortcuts://run-shortcut?name="+encodeURIComponent(name)));
+  assert.deepEqual(feed.slots[1].launchers.slice(8).map(x=>x.name), ["Calendar","Mail","Maps","Weather","Tasks","ChatGPT","Gemini","Claude"]);
+  assert.deepEqual([...new Set(feed.slots[1].launchers.map(x=>x.type))].sort(), ["app","shortcut","web"]);
+  for (const i of feed.slots[1].launchers) {
     assert.deepEqual(Object.keys(i), ['name','icon','type','url']);
     assert.match(i.icon, /^https:\/\/.*\.png$/);
     if(i.type==='web') assert.match(i.url, /^https:\/\//);
@@ -62,7 +65,7 @@ test('private Drive feed is read only with the configured token and reflects fil
   const get=(parameter)=>JSON.parse(ctx.doGet({parameter}).body);
   const sample=get({});
   const privateFeed=structuredClone(sample);
-  privateFeed.board.objects.find(x=>x.id==="message").text="Private example";
+  privateFeed.slots[0].board.objects.find(x=>x.id==="message").text="Private example";
   raw=JSON.stringify(privateFeed);
   for(const token of ["wrong","",null,123])assert.deepEqual(get({token}),{ok:false,error:"unauthorized"});
   assert.equal(reads,0);
@@ -71,12 +74,14 @@ test('private Drive feed is read only with the configured token and reflects fil
   fileId="test-feed-file";assert.equal(reads,0);
   assert.deepEqual(get({token:expected}),privateFeed);
   assert.equal(reads,1);
-  privateFeed.board.objects.find(x=>x.id==="message").text="Edited";
+  privateFeed.slots[0].board.objects.find(x=>x.id==="message").text="Edited";
   raw=JSON.stringify(privateFeed);
   assert.deepEqual(get({action:"widget",token:expected}),privateFeed);
   assert.deepEqual(get({}),sample);
   assert.equal(reads,2);
-  for(const bad of ["not json","null",JSON.stringify({...privateFeed,version:2}),JSON.stringify({...privateFeed,board:null}),JSON.stringify({...privateFeed,board:{}}),JSON.stringify({...privateFeed,launchers:null}),JSON.stringify({...privateFeed,launchers:[]})]){
+  raw=JSON.stringify({...privateFeed,board:{objects:[]},boardUrl:'https://example.com/',launchers:[],mode:'grid',columns:4});
+  assert.deepEqual(get({token:expected}),privateFeed);
+  for(const bad of ["not json","null",JSON.stringify({...privateFeed,version:2}),JSON.stringify({...privateFeed,slots:null}),JSON.stringify({...privateFeed,slots:[]}),JSON.stringify({...privateFeed,slots:[null]}),JSON.stringify({...privateFeed,slots:[{type:'unknown'}]}),JSON.stringify({...privateFeed,slots:[{type:'text',text:'x'}]}),JSON.stringify({...privateFeed,slots:[{type:'board'}]}),JSON.stringify({...privateFeed,slots:[{type:'board',board:{}}]}),JSON.stringify({version:1,board:privateFeed.slots[0].board,launchers:privateFeed.slots[1].launchers})]){
     raw=bad;assert.deepEqual(get({token:expected}),{ok:false,error:"invalid_feed"});
   }
   throwRead=true;assert.deepEqual(get({token:expected}),{ok:false,error:"invalid_feed"});

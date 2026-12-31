@@ -2,7 +2,10 @@
 // Avatar: faceboard-ui initial-boards.mjs, 392b1b2 (static pose).
 const SAMPLE = {
   version: 1,
-  board: {
+  slots: [
+    {type: "board", weight: 430,
+     url: "https://github.com/freddiefujiwara/faceboard-widget",
+     board: {
     schema: 2, demo: true, orientation: "landscape",
     objects: [
       {"id":"background","type":"rect","x":0,"y":0,"w":1200,"h":675,"color":"#E4EBEF"},
@@ -17,9 +20,8 @@ const SAMPLE = {
       {"id":"sleep-zzz","type":"text","x":509,"y":210,"w":92,"h":34,"color":"#6C899B","text":"Zzz"},
       {"id":"message","type":"text","x":600,"y":290,"w":540,"h":40,"color":"#314D60","text":"おはようございます。"}
     ]
-  },
-  boardUrl: "https://github.com/freddiefujiwara/faceboard-widget",
-  launchers: [
+     }},
+    {type: "icon-grid", weight: 770, columns: 4, launchers: [
     {"name":"Pay","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4b3.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Pay"},
     {"name":"Home.control","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f3e0.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Home.control"},
     {"name":"Self-Dev","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/270f.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Self-Dev"},
@@ -36,6 +38,7 @@ const SAMPLE = {
     {"name":"ChatGPT","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4ac.png","type":"web","url":"https://chatgpt.com/"},
     {"name":"Gemini","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/2728.png","type":"web","url":"https://gemini.google.com/"},
     {"name":"Claude","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f916.png","type":"web","url":"https://claude.ai/"}
+    ]}
   ]
 };
 
@@ -49,7 +52,7 @@ function readPrivateFeed(token) {
   }
   try {
     const feed = loadDriveFeed_(fileId);
-    return isLiveDashboard_(feed.board) ? addDashboardData_(feed, properties) : addSnsUnread_(feed, properties);
+    return isLiveDashboard_(boardObjects_(feed)) ? addDashboardData_(feed, properties) : addSnsUnread_(feed, properties);
   } catch (_) {
     return {ok: false, error: "invalid_feed"};
   }
@@ -71,11 +74,24 @@ function verifyPrivateFeed() {
 function loadDriveFeed_(fileId) {
   const raw = DriveApp.getFileById(fileId).getBlob().getDataAsString("UTF-8");
   const feed = JSON.parse(raw);
-  if (!feed || feed.version !== 1 || !feed.board || !Array.isArray(feed.board.objects) ||
-      !Array.isArray(feed.launchers) || feed.launchers.length !== 16) {
+  if (!feed || feed.version !== 1 || !Array.isArray(feed.slots) ||
+      !feed.slots.every(slot => ["board", "icon-grid", "text-grid", "text"].includes(slot?.type)) ||
+      !feed.slots.some(slot => slot.type === "board" && Array.isArray(slot.board?.objects))) {
     throw new Error("Invalid widget feed format.");
   }
+  // Slots are the only form now. Drop any legacy top-level duplicates
+  // still present in the Drive file so they cannot go stale on screen.
+  delete feed.board;
+  delete feed.boardUrl;
+  delete feed.launchers;
+  delete feed.mode;
+  delete feed.columns;
   return feed;
+}
+
+// The board the client actually draws: the first board slot.
+function boardObjects_(feed) {
+  return feed.slots.find(slot => slot.type === "board").board.objects;
 }
 
 function doGet(e) {
@@ -90,7 +106,7 @@ function doGet(e) {
 
 // The old Statusboard used reader-gas statusboard_summary with these
 // existing script properties. Only the authenticated personal dashboard
-// can request it. Keep the current Drive file and all launchers unchanged.
+// can request it. Keep the current Drive file and all slots unchanged.
 const SNS_UNREAD_FIELDS = {
   "sns-row-0-col-0": "x",
   "sns-row-0-col-1": "instagram",
@@ -154,7 +170,7 @@ function getReaderSnsUnread_(properties) {
 }
 
 function addSnsUnread_(feed, properties) {
-  const targets = feed.board.objects.filter(object =>
+  const targets = boardObjects_(feed).filter(object =>
     object && object.type === "text" && Object.prototype.hasOwnProperty.call(SNS_UNREAD_FIELDS, object.id)
   );
   if (targets.length !== 3) return feed;
@@ -229,8 +245,8 @@ const DASHBOARD_FIELDS = [
   "agenda-row-0-col-0","agenda-row-0-col-1","agenda-row-1-col-0","agenda-row-1-col-1",
   "agenda-row-2-col-0","agenda-row-2-col-1","agenda-row-3-col-0","agenda-row-3-col-1"
 ];
-function isLiveDashboard_(board) {
-  const byId = new Map(board.objects.filter(Boolean).map(object => [object.id, object]));
+function isLiveDashboard_(objects) {
+  const byId = new Map(objects.filter(Boolean).map(object => [object.id, object]));
   return DASHBOARD_FIELDS.every(id => byId.get(id)?.type === (id === "weather-icon" ? "image" : "text"));
 }
 
@@ -364,7 +380,7 @@ function getDashboardSnapshot_(properties, now) {
 }
 
 function renderDashboard_(feed,snapshot,now) {
-  const byId=new Map(feed.board.objects.map(object=>[object.id,object]));
+  const byId=new Map(boardObjects_(feed).map(object=>[object.id,object]));
   const set=(id,text)=>{byId.get(id).text=text};
   const date=jstIso_(now).slice(0,10);
   set("date",shortDate_(date));
