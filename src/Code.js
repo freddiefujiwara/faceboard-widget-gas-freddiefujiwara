@@ -218,7 +218,7 @@ function readerUrlFetchStats_(token) {
 // not a new widget protocol. Unrelated Board JSONs remain editable as-is.
 const DASHBOARD_SOURCE_ACTIONS = {
   weather: "rss", events: "statusboard_summary", health: "statusboard_summary",
-  social: "statusboard_summary", asset: "dashboard_rss"
+  social: "statusboard_summary", asset: "dashboard_rss", reader: "statusboard_summary"
 };
 const DASHBOARD_FIELDS = [
   "date","updated","weather-icon","weather-primary-value","weather-condition",
@@ -317,8 +317,8 @@ function parseDashboardSource_(name,body,today,now) {
     steps:countValue_(data.stepsPreviousDay),stepsAsOf:dateKey_(data.stepsAsOf),
     sleep:countValue_(data.sleepMinutes),sleepAsOf:dateKey_(data.sleepAsOf)
   };
-  return {followers:countValue_(data.followers),delta:validNumber_(data.followersDelta),
-    comments:normalizeSnsUnread_(data.commentsBySns)};
+  if (name==="reader") return normalizeSnsUnread_(data.snsUnreadBySns);
+  return {followers:countValue_(data.followers),delta:validNumber_(data.followersDelta)};
 }
 
 function getDashboardSnapshot_(properties, now) {
@@ -344,7 +344,7 @@ function getDashboardSnapshot_(properties, now) {
     try {
       const afterLock=cache.get(key);
       if(afterLock !== null) return JSON.parse(afterLock);
-      const snapshot={asOf:now,weather:null,events:null,health:null,social:null,asset:null};
+      const snapshot={asOf:now,weather:null,events:null,health:null,social:null,asset:null,reader:null};
       try {
         recordWidgetUrlFetch_(properties,configured.length);
         const responses=UrlFetchApp.fetchAll(configured.map(entry=>({url:entry.url,muteHttpExceptions:true})));
@@ -373,14 +373,14 @@ function renderDashboard_(feed,snapshot,now) {
   const health=snapshot?.health;
   const social=snapshot?.social;
   const asset=snapshot?.asset;
-  const comments=normalizeSnsUnread_(social?.comments);
+  const comments=normalizeSnsUnread_(snapshot?.reader);
   const full=weather?.summary && weather.tempMax!==null && weather.precipChance!==null &&
     Array.isArray(events) && health?.steps!==null && health?.steps!==undefined &&
     health.sleep!==null && social?.followers!==null && social?.followers!==undefined &&
     social.delta!==null && asset?.deltaPercent!==null && asset?.deltaPercent!==undefined &&
     Object.values(comments).every(v=>v!==null);
   const stamp=snapshot ? jstIso_(snapshot.asOf).slice(11,16) : "";
-  const any=weather||events||health||social||asset;
+  const any=weather||events||health||social||asset||snapshot?.reader;
   set("updated",stamp ? stamp+(full?" 更新":any?" 一部取得":" 取得失敗") : "取得待ち");
   for(let i=0;i<4;i++) {
     const row=events?.[i];
@@ -412,7 +412,7 @@ function renderDashboard_(feed,snapshot,now) {
   set("social-primary-value",followers===undefined||followers===null?"—":followers.toLocaleString("en-US"));
   const pct=asset?.deltaPercent??null;
   set("social-secondary-0-value",pct===null?"—":signed_(pct)+"%");
-  set("sns-title","SNS コメント（24h）");
+  set("sns-title","SNS コメント");
   for(const [id,name] of Object.entries(SNS_UNREAD_FIELDS))set(id,comments[name]===null?"—":String(comments[name]));
   return feed;
 }
