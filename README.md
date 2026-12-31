@@ -36,6 +36,14 @@ The file must follow the feed contract above. A wrong token or invalid file retu
 
 The old Statusboard and Smartboard API is retired in this version. The sample makes no UrlFetch requests.
 
+### SNS unread counts
+
+The personal dashboard can show unread X, Instagram and Threads counts from the existing Reader GAS. It uses the old script properties `READER_GAS_URL` (Apps Script /exec URL) and `READER_GAS_TOKEN` (dedicated statusboard token). Do not commit these values.
+
+Run `verifyReaderSummary` in the Apps Script editor if Google asks to authorize external requests or if the counts are unavailable. It only reports whether the connection works.
+
+The private board must contain the three text objects `sns-row-0-col-0`, `sns-row-0-col-1` and `sns-row-0-col-2`. The server replaces only their text. It does not edit the Drive file, launchers or other board objects. Zero is a real count; unavailable values show —. The result is cached for 15 minutes to reduce requests. The plain sample URL never reads Reader GAS.
+
 ## Development
 
 ```sh
