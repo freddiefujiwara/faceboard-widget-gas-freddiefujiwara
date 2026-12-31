@@ -47,7 +47,7 @@ test('Apps Script doGet returns a JSON feed with no service or secret access', (
   assert.equal(ctx.doGet({parameter: {}}).body, first.body);
   assert.equal(ctx.doGet({parameter: {action: "widget"}}).body, first.body);
   assert.deepEqual(JSON.parse(ctx.doGet({parameter: {action:"smartboard_token",token:"dummy"}}).body), {ok:false,error:"unsupported_action"});
-  assert.deepEqual(JSON.parse(ctx.doGet({parameter: {action:"urlfetch_stats"}}).body), {ok:false,error:"unsupported_action"});
+  assert.deepEqual(JSON.parse(ctx.doGet({parameter: {action:"urlfetch_stats"}}).body), {ok:false});
 });
 
 test('private Drive feed is read only with the configured token and reflects file edits', () => {

@@ -48,7 +48,7 @@ function readPrivateFeed(token) {
     return {ok: false, error: "unauthorized"};
   }
   try {
-    return loadDriveFeed_(fileId);
+    return addSnsUnread_(loadDriveFeed_(fileId), properties);
   } catch (_) {
     return {ok: false, error: "invalid_feed"};
   }
@@ -80,9 +80,135 @@ function loadDriveFeed_(fileId) {
 function doGet(e) {
   const action = e?.parameter?.action;
   const token = e?.parameter?.token;
-  const body = action && action !== "widget"
-    ? {ok: false, error: "unsupported_action"}
+  const body = action === "urlfetch_stats" ? readerUrlFetchStats_(token)
+    : action && action !== "widget" ? {ok: false, error: "unsupported_action"}
     : token === undefined ? SAMPLE : readPrivateFeed(token);
   return ContentService.createTextOutput(JSON.stringify(body))
     .setMimeType(ContentService.MimeType.JSON);
+}
+
+// The old Statusboard used reader-gas statusboard_summary with these
+// existing script properties. Only the authenticated personal dashboard
+// can request it. Keep the current Drive file and all launchers unchanged.
+const SNS_UNREAD_FIELDS = {
+  "sns-row-0-col-0": "x",
+  "sns-row-0-col-1": "instagram",
+  "sns-row-0-col-2": "threads"
+};
+const READER_CACHE_SECONDS = 900;
+
+function normalizeSnsUnread_(input) {
+  const counts = {};
+  for (const name of Object.values(SNS_UNREAD_FIELDS)) {
+    const value = input?.[name];
+    counts[name] = Number.isSafeInteger(value) && value >= 0 ? value : null;
+  }
+  return counts;
+}
+
+function getReaderSnsUnread_(properties) {
+  const url = properties.getProperty("READER_GAS_URL");
+  const token = properties.getProperty("READER_GAS_TOKEN");
+  // Never send the dedicated token to an arbitrary host or endpoint.
+  if (!url || !token || !/^https:\/\/script\.google\.com\/macros\/s\/[A-Za-z0-9_-]+\/exec$/.test(url)) {
+    return null;
+  }
+  try {
+    const cache = CacheService.getScriptCache();
+    // A configuration revision also invalidates the cache.
+    const key = "reader-sns-v1:" + Utilities.base64EncodeWebSafe(
+      Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, url + "\n" + token)
+    );
+    const cached = cache.get(key);
+    if (cached !== null) return normalizeSnsUnread_(JSON.parse(cached));
+
+    const lock = LockService.getScriptLock();
+    if (!lock.tryLock(100)) return null;
+    try {
+      const afterLock = cache.get(key);
+      if (afterLock !== null) return normalizeSnsUnread_(JSON.parse(afterLock));
+      let counts;
+      try {
+        recordReaderUrlFetch_(properties);
+        const response = UrlFetchApp.fetch(url + "?action=statusboard_summary&token=" +
+          encodeURIComponent(token), {muteHttpExceptions: true});
+        if (response.getResponseCode() === 200) {
+          const body = JSON.parse(response.getContentText());
+          if (body?.ok === true) counts = normalizeSnsUnread_(body.snsUnreadBySns);
+        }
+      } catch (_) {
+        // A failed request is unknown, not zero; never log credentials or response bodies.
+      }
+      counts = counts || normalizeSnsUnread_(null);
+      // Cache even a failed response. At most one read per 15 minutes while warm.
+      cache.put(key, JSON.stringify(counts), READER_CACHE_SECONDS);
+      return counts;
+    } finally {
+      lock.releaseLock();
+    }
+  } catch (_) {
+    // If caching/locking is unavailable, do not keep fetching.
+    return null;
+  }
+}
+
+function addSnsUnread_(feed, properties) {
+  const targets = feed.board.objects.filter(object =>
+    object && object.type === "text" && Object.prototype.hasOwnProperty.call(SNS_UNREAD_FIELDS, object.id)
+  );
+  if (targets.length !== 3) return feed;
+  const counts = getReaderSnsUnread_(properties);
+  for (const object of targets) {
+    const value = counts?.[SNS_UNREAD_FIELDS[object.id]];
+    object.text = value === null || value === undefined ? "—" : String(value);
+  }
+  return feed;
+}
+
+// Editor only: validate the old connection without disclosing its settings.
+function verifyReaderSummary() {
+  const counts = getReaderSnsUnread_(PropertiesService.getScriptProperties());
+  if (!counts || Object.values(counts).every(value => value === null)) {
+    throw new Error("Reader summary unavailable. Check the existing Reader URL, token and authorization.");
+  }
+  console.log("Reader summary connection is valid.");
+  return true;
+}
+
+// Count each attempted outbound fetch, under the same lock that protects
+// the cache miss. Keep the previous script's Pacific-day key/return format.
+// These are day buckets, not a rolling 24-hour quota balance.
+function recordReaderUrlFetch_(properties) {
+  const date = Utilities.formatDate(new Date(), "America/Los_Angeles", "yyyy-MM-dd");
+  const key = "urlfetch_count_" + date;
+  const old = Number(properties.getProperty(key));
+  properties.setProperty(key, String((Number.isSafeInteger(old) && old >= 0 ? old : 0) + 1));
+  const cutoff = new Date(date + "T00:00:00Z");
+  cutoff.setUTCDate(cutoff.getUTCDate() - 13);
+  for (const k of Object.keys(properties.getProperties())) {
+    if (/^urlfetch_count_\d{4}-\d{2}-\d{2}$/.test(k) &&
+        k.slice("urlfetch_count_".length) < cutoff.toISOString().slice(0, 10)) {
+      properties.deleteProperty(k);
+    }
+  }
+}
+
+function readerUrlFetchStats_(token) {
+  if (typeof token !== "string" || !token) return {ok: false};
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const expected = properties.getProperty("URLFETCH_STATS_TOKEN");
+    if (!expected || token !== expected) return {ok: false};
+    const counts = {};
+    const all = properties.getProperties();
+    for (const key of Object.keys(all).sort()) {
+      const match = /^urlfetch_count_(\d{4}-\d{2}-\d{2})$/.exec(key);
+      if (!match) continue;
+      const count = Number(all[key]);
+      if (Number.isSafeInteger(count) && count >= 0) counts[match[1]] = count;
+    }
+    return {ok: true, counts};
+  } catch (_) {
+    return {ok: false};
+  }
 }
