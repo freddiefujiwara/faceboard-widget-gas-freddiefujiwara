@@ -48,9 +48,9 @@ function harness(){
  const sample=get({});
  const ids=vm.runInContext('DASHBOARD_FIELDS',ctx);
  state.feed=copy(sample);
- state.feed.board.objects=ids.map(id=>({id,type:id==='weather-icon'?'image':'text',text:'previous',src:'data:image/png;base64,abc',x:30,y:30,w:240,h:30,color:'#ffffff'}));
+ state.feed.slots[0].board.objects=ids.map(id=>({id,type:id==='weather-icon'?'image':'text',text:'previous',src:'data:image/png;base64,abc',x:30,y:30,w:240,h:30,color:'#ffffff'}));
  const personal=()=>get({token:'private'});
- const value=(feed,id)=>feed.board.objects.find(x=>x.id===id).text;
+ const value=(feed,id)=>feed.slots.find(x=>x.type==='board').board.objects.find(x=>x.id===id).text;
  return {state,ctx,get,sample,personal,value,props};
 }
 test('real authenticated dashboard uses all 6 legacy sources, exact existing RSS unread counts, future schedule and preserved launchers',()=>{
@@ -60,8 +60,8 @@ test('real authenticated dashboard uses all 6 legacy sources, exact existing RSS
  const feed=personal();
  for(const [id,v] of Object.entries({'date':'1/2','updated':'10:55 更新','weather-primary-value':'11°','weather-condition':'晴','weather-secondary-0-value':'降水 0%','health-primary-label':'昨日の歩数','health-primary-value':'9,382','health-secondary-0-label':'推定睡眠 1/2','health-secondary-0-value':'4h 25m','social-primary-label':'フォロワー −1','social-primary-value':'4,569','social-secondary-0-value':'+0.2%','sns-title':'SNS コメント','sns-row-0-col-0':'0','sns-row-0-col-1':'6','sns-row-0-col-2':'2','agenda-row-0-col-0':'11:00','agenda-row-0-col-1':'Next','agenda-row-1-col-1':'Lunch','agenda-row-2-col-1':'Afternoon','agenda-row-3-col-0':'1/3 12:00'}))assert.equal(value(feed,id),v,id);
  assert.ok(value(feed,'agenda-row-3-col-1').endsWith('…'));
- assert.deepEqual(feed.launchers,state.feed.launchers);assert.equal(state.batches,1);assert.equal(state.count,6);assert.equal(state.released,1);
- const icon=feed.board.objects.find(o=>o.id==='weather-icon').src;
+ assert.deepEqual(feed.slots[1].launchers,state.feed.slots[1].launchers);assert.equal(state.batches,1);assert.equal(state.count,6);assert.equal(state.released,1);
+ const icon=feed.slots[0].board.objects.find(o=>o.id==='weather-icon').src;
  assert.equal(icon,vm.runInContext('DASHBOARD_WEATHER_ICONS.sun',ctx));
  assert.deepEqual(personal(),feed);assert.equal(state.batches,1);
  assert.deepEqual(get({action:'urlfetch_stats',token:'stats'}),{ok:true,counts:{'2030-01-01':6}});
@@ -77,7 +77,7 @@ test('partial data and failed requests never invent numbers, cache negative resu
  state.source.asset=rss('asset','Asset','前日比 ±¥0（±0%）');
  let f=personal();
  assert.equal(value(f,'updated'),'10:55 一部取得');
- assert.equal(value(f,'weather-primary-value'),'8°');assert.equal(value(f,'weather-condition'),'曇夜雨');assert.equal(f.board.objects.find(x=>x.id==='weather-icon').src,vm.runInContext('DASHBOARD_WEATHER_ICONS.rain',ctx));
+ assert.equal(value(f,'weather-primary-value'),'8°');assert.equal(value(f,'weather-condition'),'曇夜雨');assert.equal(f.slots[0].board.objects.find(x=>x.id==='weather-icon').src,vm.runInContext('DASHBOARD_WEATHER_ICONS.rain',ctx));
  assert.equal(value(f,'agenda-row-0-col-1'),'予定なし');assert.equal(value(f,'agenda-row-1-col-1'),'');
  assert.equal(value(f,'health-primary-value'),'0');assert.equal(value(f,'health-secondary-0-value'),'0h 00m');
  assert.equal(value(f,'social-primary-label'),'フォロワー ±0');assert.equal(value(f,'social-secondary-0-value'),'±0%');
@@ -95,11 +95,11 @@ test('fallbacks: hourly forecast, stale health dates, invalid field types, icons
  state.source.events='{"upcoming":null}';
  state.source.asset=rss('asset','Asset','no prior asset');
  let f=personal();assert.equal(value(f,'weather-primary-value'),'1°');assert.equal(value(f,'weather-secondary-0-value'),'—');
- assert.equal(f.board.objects.find(x=>x.id==='weather-icon').src,vm.runInContext('DASHBOARD_WEATHER_ICONS.snow',ctx));
+ assert.equal(f.slots[0].board.objects.find(x=>x.id==='weather-icon').src,vm.runInContext('DASHBOARD_WEATHER_ICONS.snow',ctx));
  assert.equal(value(f,'health-primary-label'),'歩数 12/31');assert.equal(value(f,'health-secondary-0-label'),'推定睡眠');
  assert.equal(value(f,'social-primary-value'),'—');assert.equal(value(f,'social-primary-label'),'フォロワー —');assert.equal(value(f,'sns-row-0-col-0'),'—');
  state.cache.clear();state.source.weather=rss('weather-2030-01-02','☁️ くもり ?°/?°','気温（熊谷）：最低 — / 最高 —');state.source.health='null';state.source.social='null';state.source.reader='null';state.source.asset='<rss></rss>';
- f=personal();assert.equal(value(f,'weather-primary-value'),'—');assert.equal(f.board.objects.find(x=>x.id==='weather-icon').src,vm.runInContext('DASHBOARD_WEATHER_ICONS.cloud',ctx));
+ f=personal();assert.equal(value(f,'weather-primary-value'),'—');assert.equal(f.slots[0].board.objects.find(x=>x.id==='weather-icon').src,vm.runInContext('DASHBOARD_WEATHER_ICONS.cloud',ctx));
 });
 test('absent config, lock contention, cache outage, fetchAll outage and metering failure remain safe',()=>{
  const {state,personal,value}=harness();
@@ -131,4 +131,19 @@ test('cached upcoming events are still filtered by current time',()=>{
  const f=personal();
  assert.equal(state.batches,1);
  assert.equal(value(f,'agenda-row-0-col-0'),'12:00');
+});
+
+test('slots form: board slot is updated wherever it sits, theme and icon-grid preserved, legacy top-level fields dropped',()=>{
+  const {state,personal,value}=harness();
+  state.feed.theme='system';
+  state.feed.board={objects:[]};state.feed.boardUrl='https://example.com/';
+  state.feed.launchers=[];state.feed.mode='grid';state.feed.columns=4;
+  state.feed.slots.reverse();
+  const feed=personal();
+  assert.equal(value(feed,'updated'),'10:55 更新');
+  assert.equal(feed.theme,'system');
+  assert.equal(feed.slots[0].type,'icon-grid');
+  assert.equal(feed.slots[0].launchers.length,16);
+  assert.deepEqual(feed.slots[0].launchers,state.feed.slots[0].launchers);
+  for(const key of ['board','boardUrl','launchers','mode','columns'])assert.equal(feed[key],undefined,key);
 });

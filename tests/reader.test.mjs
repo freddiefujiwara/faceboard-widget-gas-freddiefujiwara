@@ -30,9 +30,9 @@ function harness(){
   const get=parameter=>JSON.parse(ctx.doGet({parameter}).body);
   const sample=get({});
   state.feed=json(sample);
-  for(const id of ids) state.feed.board.objects.push({type:'text',id,text:'sample',x:0,y:0,w:100,h:30,color:'#ffffff'});
+  for(const id of ids) state.feed.slots[0].board.objects.push({type:'text',id,text:'sample',x:0,y:0,w:100,h:30,color:'#ffffff'});
   const personal=()=>get({token:'private-token'});
-  const labels=feed=>ids.map(id=>feed.board.objects.find(x=>x.id===id).text);
+  const labels=feed=>ids.map(id=>feed.slots[0].board.objects.find(x=>x.id===id).text);
   return {state,ctx,properties,get,sample,personal,labels};
 }
 
@@ -43,8 +43,9 @@ test('private feed only: preserves other board objects and launchers; valid zero
   assert.equal(state.reads,0);assert.equal(state.fetches,0);
   const first=personal();
   assert.deepEqual(labels(first),['0','5','2']);
-  assert.deepEqual(first.launchers,state.feed.launchers);
-  assert.deepEqual(first.board.objects.slice(0,-3),state.feed.board.objects.slice(0,-3));
+  assert.deepEqual(first.slots[1].launchers,state.feed.slots[1].launchers);
+  assert.equal(first.board,undefined);assert.equal(first.launchers,undefined);
+  assert.deepEqual(first.slots[0].board.objects.slice(0,-3),state.feed.slots[0].board.objects.slice(0,-3));
   assert.deepEqual(labels(state.feed),['sample','sample','sample']);
   assert.deepEqual(labels(personal()),['0','5','2']);
   assert.equal(state.fetches,1);assert.equal(state.released,1);
@@ -90,10 +91,10 @@ test('lock contention avoids duplicate fetch and rechecks cache after lock acqui
 });
 test('does not fetch for boards lacking the three expected text objects',()=>{
   const {state,personal}=harness();
-  state.feed.board.objects.pop();
+  state.feed.slots[0].board.objects.pop();
   assert.deepEqual(personal(),state.feed);assert.equal(state.fetches,0);
-  state.feed.board.objects.push(null);
-  state.feed.board.objects.push({id:ids[2],type:'rect'});
+  state.feed.slots[0].board.objects.push(null);
+  state.feed.slots[0].board.objects.push({id:ids[2],type:'rect'});
   assert.deepEqual(personal(),state.feed);assert.equal(state.fetches,0);
 });
 
