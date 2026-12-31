@@ -1,21 +1,8 @@
-name: Apps Script CI
+name: Reader SNS staging check
 
 on:
-  pull_request:
   push:
-    branches: [main]
-  workflow_dispatch:
-    inputs:
-      target:
-        description: Apps Script environment
-        type: choice
-        options: [staging, production]
-        default: staging
-        required: true
-      first_deploy:
-        description: Create a deployment only if no versioned deployment exists
-        type: boolean
-        default: false
+    branches: [verify-reader-sns-stage]
 
 permissions:
   contents: read
@@ -36,16 +23,10 @@ jobs:
 
   deploy:
     needs: test
-    # Push to main (i.e. after a PR merge) updates the existing production
-    # deployment once tests pass, like weather-gas. Pull requests never
-    # deploy. Manual dispatch can test a branch in staging; production stays on main.
-    if: >-
-      (github.ref == 'refs/heads/main' && github.event_name == 'push') ||
-      (github.event_name == 'workflow_dispatch' &&
-      (inputs.target == 'staging' || (github.ref == 'refs/heads/main' && inputs.target == 'production')))
-    environment: ${{ github.event_name == 'push' && 'production' || inputs.target }}
+    if: github.ref == 'refs/heads/verify-reader-sns-stage'
+    environment: staging
     concurrency:
-      group: apps-script-${{ github.event_name == 'push' && 'production' || inputs.target }}
+      group: apps-script-staging
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -64,7 +45,7 @@ jobs:
           SCRIPT_ID: ${{ secrets.SCRIPT_ID }}
           DEPLOYMENT_ID: ${{ secrets.DEPLOYMENT_ID }}
           DEPLOY_ENABLED: ${{ vars.GAS_DEPLOY_ENABLED }}
-          FIRST_DEPLOY: ${{ github.event_name == 'push' && 'false' || inputs.first_deploy }}
+          FIRST_DEPLOY: 'false'
         shell: bash
         run: |
           set -euo pipefail
