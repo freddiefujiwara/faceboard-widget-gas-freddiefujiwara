@@ -21,7 +21,7 @@ const SAMPLE = {
       {"id":"message","type":"text","x":600,"y":290,"w":540,"h":40,"color":"#314D60","text":"おはようございます。"}
     ]
      }},
-    {type: "icon-grid", weight: 770, columns: 4, launchers: [
+    {type: "icon-grid", weight: 770, columns: 4, gridLines: false, launchers: [
     {"name":"Pay","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f4b3.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Pay"},
     {"name":"Home.control","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/1f3e0.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Home.control"},
     {"name":"Self-Dev","icon":"https://raw.githubusercontent.com/twitter/twemoji/v14.0.2/assets/72x72/270f.png","type":"shortcut","url":"shortcuts://run-shortcut?name=Self-Dev"},
@@ -51,7 +51,7 @@ function readPrivateFeed(token) {
     return {ok: false, error: "unauthorized"};
   }
   try {
-    const feed = loadDriveFeed_(fileId);
+    const feed = hideGridLines_(loadDriveFeed_(fileId));
     return isLiveDashboard_(boardObjects_(feed)) ? addDashboardData_(feed, properties) : addSnsUnread_(feed, properties);
   } catch (_) {
     return {ok: false, error: "invalid_feed"};
@@ -69,6 +69,20 @@ function verifyPrivateFeed() {
   loadDriveFeed_(fileId);
   console.log("Private widget feed is valid.");
   return true;
+}
+
+// Grid separator lines are off in this feed: every grid slot ships
+// gridLines:false unless the Drive file explicitly asks for lines
+// with gridLines:true. Doing it here, on the common private-feed
+// path, means a regenerated or hand-edited Drive file cannot
+// quietly bring the lines back. The Drive file itself is not
+// edited, and nothing else about the slots changes.
+function hideGridLines_(feed) {
+  for (const slot of feed.slots) {
+    if ((slot.type === "icon-grid" || slot.type === "text-grid") &&
+        slot.gridLines !== true) slot.gridLines = false;
+  }
+  return feed;
 }
 
 function loadDriveFeed_(fileId) {
