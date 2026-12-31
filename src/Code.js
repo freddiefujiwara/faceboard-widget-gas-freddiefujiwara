@@ -42,6 +42,126 @@ const SAMPLE = {
   ]
 };
 
+// Every board slot ships a palette (one board plus a light/dark
+// color mapping table), whatever the pattern: dashboard board plus
+// icon grid, full board, board plus text grid, several boards.
+// The client resolves one scheme for the whole screen; a board
+// without a palette keeps its authored colors and mixes with the
+// grid and native chrome of the other scheme. Generating the
+// table here, on the common feed path, means a regenerated or
+// hand-edited board cannot lose it. Known colors (the dashboard,
+// the sample face, the sleeping face, the client chrome) map to
+// hand-picked pairs; any other color is mirrored in HSL lightness
+// from the authored scheme, which is read from the board's first
+// colored object (its background in every pattern we ship).
+const BOARD_COLOR_PAIRS = {
+  // Dashboard board, authored dark.
+  "#17242D": ["#FFFFFF", "#172833"],
+  "#354953": ["#D9D9D9", "#354953"],
+  "#78909D": ["#5A5A5A", "#78909D"],
+  "#9CBEC2": ["#3F6B5E", "#9CBEC2"],
+  "#A7B9C3": ["#444444", "#A7B9C3"],
+  "#B0D7C5": ["#1F6B45", "#B0D7C5"],
+  "#F2F5F5": ["#1A1A1A", "#F2F5F5"],
+  // Sample / sleeping face, authored light.
+  "#E4EBEF": ["#E4EBEF", "#202124"],
+  "#D5E1E8": ["#D5E1E8", "#2E3134"],
+  "#C9D8E1": ["#C9D8E1", "#151719"],
+  "#F8FAFA": ["#F8FAFA", "#33373B"],
+  "#466276": ["#466276", "#E8E8E6"],
+  "#E2D6D6": ["#E2D6D6", "#7D6468"],
+  "#526C7E": ["#526C7E", "#E8E8E6"],
+  "#6C899B": ["#6C899B", "#B8BCBE"],
+  "#314D60": ["#314D60", "#F5F5F3"],
+  "#FFFFFF": ["#FFFFFF", "#172833"],
+  "#EDEDEA": ["#EDEDEA", "#2E3134"],
+  "#D8D8D4": ["#D8D8D4", "#151719"],
+  "#2B2B2B": ["#2B2B2B", "#E8E8E6"],
+  "#555555": ["#555555", "#B8BCBE"],
+  "#1A1A1A": ["#1A1A1A", "#F5F5F3"],
+  // Client chrome colors, if a board uses them.
+  "#172833": ["#FFFFFF", "#172833"],
+  "#D6E5EC": ["#1A1A1A", "#D6E5EC"],
+  "#121A20": ["#FFFFFF", "#172833"],
+  "#A8BCC6": ["#444444", "#A8BCC6"],
+  "#24313A": ["#D9D9D9", "#24313A"]
+};
+function rgbOf_(color) {
+  return [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16) / 255);
+}
+function mirroredColor_(color) {
+  const [r, g, b] = rgbOf_(color);
+  const max = Math.max(r, g, b), min = Math.min(r, g, b), d = max - min;
+  let h = 0;
+  if (d) {
+    if (max === r) h = ((g - b) / d) % 6;
+    else if (max === g) h = (b - r) / d + 2;
+    else h = (r - g) / d + 4;
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+  const l = (max + min) / 2;
+  const sat = d ? d / (1 - Math.abs(2 * l - 1)) : 0;
+  // Mirror the lightness; desaturate near-white/near-black so a
+  // tinted background becomes neutral instead of blue- or
+  // brown-tinted in the other scheme.
+  const l2 = 1 - l, s2 = sat * (l < 0.15 || l > 0.85 ? 0.25 : 0.8);
+  const c = (1 - Math.abs(2 * l2 - 1)) * s2;
+  const x = c * (1 - Math.abs((h / 60) % 2 - 1)), m = l2 - c / 2;
+  const seg = [[c, x, 0], [x, c, 0], [0, c, x],
+    [0, x, c], [x, 0, c], [c, 0, x]][Math.floor(h / 60) % 6];
+  return "#" + seg.map(v =>
+    Math.round((v + m) * 255).toString(16).padStart(2, "0")
+  ).join("").toUpperCase();
+}
+function boardPalette_(slot) {
+  const colors = [];
+  for (const object of slot.board.objects) {
+    const color = object?.color;
+    if (typeof color === "string" && /^#[0-9a-f]{6}$/i.test(color) &&
+        !colors.some(c => c.toLowerCase() === color.toLowerCase())) {
+      colors.push(color);
+    }
+  }
+  const palette = {light: {}, dark: {}};
+  if (colors.length) {
+    const base = rgbOf_(colors[0]);
+    const authoredDark = (Math.max(...base) + Math.min(...base)) / 2 < 0.5;
+    for (const color of colors) {
+      const pair = BOARD_COLOR_PAIRS[color.toUpperCase()] ||
+        (authoredDark ? [mirroredColor_(color), color]
+                      : [color, mirroredColor_(color)]);
+      palette.light[color] = pair[0];
+      palette.dark[color] = pair[1];
+    }
+  }
+  // An authored table wins over the generated one, entry by entry,
+  // so a hand-tuned palette in the Drive file is preserved and
+  // only completed where it is missing a color or a side. Invalid
+  // entries are dropped instead of rejecting the whole feed.
+  const authored = slot.palette;
+  if (authored && typeof authored === "object" && !Array.isArray(authored)) {
+    for (const side of ["light", "dark"]) {
+      const table = authored[side];
+      if (!table || typeof table !== "object" || Array.isArray(table)) continue;
+      for (const [from, to] of Object.entries(table)) {
+        if (/^#[0-9a-f]{6}$/i.test(from) && typeof to === "string" &&
+            /^#[0-9a-f]{6}$/i.test(to) &&
+            Object.keys(palette[side]).length < 64) {
+          palette[side][from] = to;
+        }
+      }
+    }
+  }
+  return palette;
+}
+function addBoardPalettes_(feed) {
+  for (const slot of feed.slots) {
+    if (slot.type === "board") slot.palette = boardPalette_(slot);
+  }
+  return feed;
+}
+
 // Personal data is never returned by the public sample URL.
 function readPrivateFeed(token) {
   const properties = PropertiesService.getScriptProperties();
@@ -100,7 +220,7 @@ function loadDriveFeed_(fileId) {
   delete feed.launchers;
   delete feed.mode;
   delete feed.columns;
-  return feed;
+  return addBoardPalettes_(feed);
 }
 
 // The board the client actually draws: the first board slot.
@@ -113,7 +233,7 @@ function doGet(e) {
   const token = e?.parameter?.token;
   const body = action === "urlfetch_stats" ? readerUrlFetchStats_(token)
     : action && action !== "widget" ? {ok: false, error: "unsupported_action"}
-    : token === undefined ? SAMPLE : readPrivateFeed(token);
+    : token === undefined ? addBoardPalettes_(JSON.parse(JSON.stringify(SAMPLE))) : readPrivateFeed(token);
   return ContentService.createTextOutput(JSON.stringify(body))
     .setMimeType(ContentService.MimeType.JSON);
 }

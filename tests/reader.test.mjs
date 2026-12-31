@@ -92,10 +92,19 @@ test('lock contention avoids duplicate fetch and rechecks cache after lock acqui
 test('does not fetch for boards lacking the three expected text objects',()=>{
   const {state,personal}=harness();
   state.feed.slots[0].board.objects.pop();
-  assert.deepEqual(personal(),state.feed);assert.equal(state.fetches,0);
+  // Board objects and launchers are untouched; the only addition
+  // is the generated palette on the board slot.
+  let got=personal();
+  assert.deepEqual(got.slots[0].board.objects,state.feed.slots[0].board.objects);
+  assert.deepEqual(got.slots[1],state.feed.slots[1]);
+  assert.equal(got.slots[0].palette.light['#ffffff'],'#FFFFFF');
+  assert.equal(got.slots[0].palette.dark['#ffffff'],'#172833');
+  assert.equal(state.fetches,0);
   state.feed.slots[0].board.objects.push(null);
   state.feed.slots[0].board.objects.push({id:ids[2],type:'rect'});
-  assert.deepEqual(personal(),state.feed);assert.equal(state.fetches,0);
+  got=personal();
+  assert.deepEqual(got.slots[0].board.objects,state.feed.slots[0].board.objects);
+  assert.equal(state.fetches,0);
 });
 
 test('record each outbound request exactly once, Pacific-day keys, cache hit adds zero, 14-day retention, dedicated stats auth',()=>{
