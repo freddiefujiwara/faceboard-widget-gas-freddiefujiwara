@@ -29,6 +29,12 @@ lightness from the authored scheme. A palette already in the Drive
 file wins entry by entry and is only completed where it is missing
 a color or a side.
 
+Grid separator lines are off: every `icon-grid`/`text-grid` slot in
+the response carries `"gridLines":false`, including the sample,
+unless the Drive feed file explicitly sets `"gridLines":true` on
+that slot. The server adds the field on the response path only; it
+does not edit the Drive file.
+
 To choose where tapping the board opens, set `url` on the board slot
 in the Drive feed file. It takes the same forms as a launcher `url`
 (HTTPS, native app scheme, or `shortcuts://run-shortcut?name=...`).

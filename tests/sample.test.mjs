@@ -28,6 +28,7 @@ test('Apps Script doGet returns a JSON feed with no service or secret access', (
   assert.match(feed.slots[0].url, /^https:\/\//);
   assert.deepEqual(feed.slots.map(x=>[x.type,x.weight]), [['board',430],['icon-grid',770]]);
   assert.equal(feed.slots[1].columns, 4);
+  assert.equal(feed.slots[1].gridLines, false);
   assert.deepEqual(Object.keys(feed), ['version','slots']);
   assert.equal(feed.slots[1].launchers.length, 16);
   assert.equal(new Set(feed.slots[1].launchers.map(x=>x.name)).size, 16);
@@ -81,6 +82,21 @@ test('private Drive feed is read only with the configured token and reflects fil
   assert.equal(reads,2);
   raw=JSON.stringify({...privateFeed,board:{objects:[]},boardUrl:'https://example.com/',launchers:[],mode:'grid',columns:4});
   assert.deepEqual(get({token:expected}),privateFeed);
+  // Grid lines are off from the delivery side: a Drive file without
+  // gridLines still ships gridLines:false, for icon-grid and
+  // text-grid alike, while an explicit gridLines:true wins.
+  const noLines=structuredClone(privateFeed);
+  delete noLines.slots[1].gridLines;
+  raw=JSON.stringify(noLines);
+  assert.equal(get({token:expected}).slots[1].gridLines,false);
+  const textGrid=structuredClone(privateFeed);
+  textGrid.slots[1].type='text-grid';delete textGrid.slots[1].gridLines;
+  raw=JSON.stringify(textGrid);
+  assert.equal(get({token:expected}).slots[1].gridLines,false);
+  const withLines=structuredClone(privateFeed);
+  withLines.slots[1].gridLines=true;
+  raw=JSON.stringify(withLines);
+  assert.equal(get({token:expected}).slots[1].gridLines,true);
   for(const bad of ["not json","null",JSON.stringify({...privateFeed,version:2}),JSON.stringify({...privateFeed,slots:null}),JSON.stringify({...privateFeed,slots:[]}),JSON.stringify({...privateFeed,slots:[null]}),JSON.stringify({...privateFeed,slots:[{type:'unknown'}]}),JSON.stringify({...privateFeed,slots:[{type:'text',text:'x'}]}),JSON.stringify({...privateFeed,slots:[{type:'board'}]}),JSON.stringify({...privateFeed,slots:[{type:'board',board:{}}]}),JSON.stringify({version:1,board:privateFeed.slots[0].board,launchers:privateFeed.slots[1].launchers})]){
     raw=bad;assert.deepEqual(get({token:expected}),{ok:false,error:"invalid_feed"});
   }
