@@ -8,7 +8,9 @@ const code=readFileSync(new URL('../src/Code.js',import.meta.url),'utf8');
 const path=fileURLToPath(new URL('../src/Code.js',import.meta.url));
 function harness(){
   let raw='';
+  class MockDate extends Date {constructor(...args){super(...(args.length?args:[Date.parse('2026-12-31T12:00:00+09:00')]))}static now(){return Date.parse('2026-12-31T12:00:00+09:00')}}
   const ctx=vm.createContext({
+    Date:MockDate,
     ContentService:{MimeType:{JSON:'application/json'},
       createTextOutput(body){return {setMimeType(){return {body}}}}},
     PropertiesService:{getScriptProperties(){return {

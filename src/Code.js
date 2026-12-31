@@ -162,6 +162,318 @@ function addBoardPalettes_(feed) {
   return feed;
 }
 
+// Time-of-day patterns (Asia/Tokyo, start inclusive, end exclusive):
+// 22:00-04:00 sleeping face, 07:00-08:00 yesterday's activity and
+// sleep moving-average graphs, otherwise the normal board plus
+// icon grid. The Drive file stays the private definition: the
+// normal pattern is its board+grid slots, or rebuilt from the
+// legacy board/launchers still stored in the file when the slots
+// currently hold the graphs. Graph numbers are read at generation
+// time from the health spreadsheet named by the
+// HEALTH_SPREADSHEET_ID script property; no personal values or
+// identifiers are in this code. Without that property (or when
+// the sheet cannot be read) the morning pattern keeps the Drive
+// file's two board slots as they are, so the screen never breaks.
+function timePattern_(now) {
+  const minutes = Number(jstIso_(now).slice(11, 13)) * 60 +
+    Number(jstIso_(now).slice(14, 16));
+  if (minutes >= 22 * 60 || minutes < 4 * 60) return "sleep";
+  if (minutes >= 7 * 60 && minutes < 8 * 60) return "graphs";
+  return "normal";
+}
+function sleepingFaceSlot_() {
+  const eye = [[0, 0], [0.5, 1], [1, 0], [0.5, 0.55]];
+  return {type: "board", weight: 1200, board: {
+    schema: 2, demo: true, orientation: "portrait",
+    objects: [
+      {id: "background", type: "rect", x: 0, y: 0, w: 675, h: 1200, color: "#FFFFFF"},
+      {id: "halo", type: "ellipse", x: 88, y: 320, w: 500, h: 500, color: "#EDEDEA"},
+      {id: "shadow", type: "ellipse", x: 118, y: 365, w: 440, h: 454, color: "#D8D8D4"},
+      {id: "face", type: "ellipse", x: 118, y: 350, w: 440, h: 440, color: "#F8FAFA"},
+      {id: "left-eye", type: "polygon", x: 225, y: 530, w: 54, h: 15, color: "#2B2B2B", points: eye},
+      {id: "right-eye", type: "polygon", x: 396, y: 530, w: 54, h: 15, color: "#2B2B2B", points: eye},
+      {id: "left-cheek", type: "ellipse", x: 195, y: 587, w: 43, h: 17, color: "#E2D6D6"},
+      {id: "right-cheek", type: "ellipse", x: 438, y: 587, w: 43, h: 17, color: "#E2D6D6"},
+      {id: "mouth", type: "polygon", x: 300, y: 599, w: 75, h: 21, color: "#2B2B2B",
+       points: [[0, 0], [0.5, 1], [1, 0], [0.5, 0.4]]},
+      {id: "sleep-zzz", type: "text", x: 475, y: 285, w: 140, h: 56, color: "#555555", text: "Zzz"},
+      {id: "message", type: "text", x: 183, y: 880, w: 340, h: 44, color: "#1A1A1A", text: "おやすみなさい"}
+    ]}};
+}
+function normalSlots_(feed) {
+  if (feed.slots.some(slot => slot.type === "icon-grid")) return feed.slots;
+  const legacy = feed._legacy;
+  if (legacy && Array.isArray(legacy.board?.objects) &&
+      Array.isArray(legacy.launchers) && legacy.launchers.length) {
+    const board = {type: "board", weight: 430, board: legacy.board};
+    if (typeof legacy.boardUrl === "string" && legacy.boardUrl) {
+      board.url = legacy.boardUrl;
+    }
+    return [board, {type: "icon-grid", weight: 770, columns: 4,
+      launchers: legacy.launchers}];
+  }
+  return feed.slots;
+}
+function cellNumber_(value) {
+  const number = typeof value === "number" ? value : Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+function cellDate_(value) {
+  if (value && typeof value.getTime === "function") return jstIso_(value.getTime()).slice(0, 10);
+  return dateKey_(String(value));
+}
+function cellMinute_(value) {
+  if (value && typeof value.getTime === "function") {
+    const iso = jstIso_(value.getTime());
+    return Number(iso.slice(11, 13)) * 60 + Number(iso.slice(14, 16));
+  }
+  if (typeof value === "number") return Math.round(value * 1440);
+  const match = String(value).match(/^(\d{1,2}):(\d{2})/);
+  return match ? Number(match[1]) * 60 + Number(match[2]) : null;
+}
+function sheetRows_(book, name) {
+  const sheet = book.getSheetByName(name);
+  return sheet ? sheet.getDataRange().getValues().slice(1) : [];
+}
+function durationText_(minutes) {
+  const hours = Math.floor(minutes / 60), rest = Math.round(minutes % 60);
+  return hours ? hours + "時間" + (rest ? rest + "分" : "") : rest + "分";
+}
+function clockText_(minute) {
+  return String(Math.floor(minute / 60)).padStart(2, "0") + ":" +
+    String(Math.round(minute % 60)).padStart(2, "0");
+}
+function graphData_(properties, now) {
+  const id = properties.getProperty("HEALTH_SPREADSHEET_ID");
+  if (!id) return null;
+  try {
+    const book = SpreadsheetApp.openById(id);
+    const yesterday = jstIso_(now - 86400000).slice(0, 10);
+    const hours = Array(24).fill(0);
+    let activityRows = 0;
+    for (const row of sheetRows_(book, "chat_activity_daily_hours")) {
+      if (cellDate_(row[0]) !== yesterday) continue;
+      const hour = cellNumber_(row[1]), count = cellNumber_(row[2]);
+      if (hour === null || count === null || hour < 0 || hour > 23) continue;
+      hours[Math.floor(hour)] += count;
+      activityRows++;
+    }
+    const sleepRows = sheetRows_(book, "sleep_estimates")
+      .map(row => ({date: cellDate_(row[0]), start: row[1],
+        end: cellMinute_(row[2]), minutes: cellNumber_(row[3])}))
+      .filter(row => row.date && row.date <= yesterday && row.minutes !== null)
+      .sort((a, b) => a.date < b.date ? -1 : 1);
+    if (!activityRows || sleepRows.length < 7) return null;
+    const bands = [];
+    const wake = sleepRows.find(row => row.date === yesterday);
+    if (wake && wake.end !== null && wake.end > 0) {
+      bands.push({kind: "sleep", start: 0, end: Math.min(wake.end, 1440),
+        minutes: wake.minutes,
+        caption: "推定睡眠（" + clockText_(cellMinute_(wake.start) ?? 0) +
+          "–" + clockText_(wake.end) + "、" + durationText_(wake.minutes) + "）"});
+    }
+    for (const [sheet, state, kind, label] of [
+        ["home_segments", "out", "out", "外出"],
+        ["work_segments", "work", "work", "勤務"]]) {
+      for (const row of sheetRows_(book, sheet)) {
+        if (cellDate_(row[0]) !== yesterday || row[3] !== state) continue;
+        const start = cellNumber_(row[1]), end = cellNumber_(row[2]);
+        if (start === null || end === null || end <= start) continue;
+        const from = Math.max(0, start), to = Math.min(1440, end);
+        bands.push({kind, start: from, end: to, minutes: to - from,
+          caption: label + "（" + clockText_(from) + "–" + clockText_(to) +
+            "、" + durationText_(to - from) + "）"});
+      }
+    }
+    bands.sort((a, b) => a.start - b.start);
+    const recent = sleepRows.slice(-36);
+    const points = [];
+    for (let i = 6; i < recent.length; i++) {
+      const sum = recent.slice(i - 6, i + 1)
+        .reduce((total, row) => total + row.minutes, 0);
+      points.push({date: recent[i].date, value: Math.round(sum / 7)});
+    }
+    return {date: yesterday, hours, bands, points: points.slice(-30)};
+  } catch (_) {
+    return null;
+  }
+}
+const GRAPH_BG = "#17242D", GRAPH_TX = "#F2F5F5", GRAPH_AC = "#9CBEC2";
+function graphText_(id, text, x, y, w, h, alpha, align) {
+  const object = {id, type: "text", text, x, y, w, h, color: GRAPH_TX};
+  if (alpha !== null) object.alpha = alpha;
+  if (align) object.align = align;
+  return object;
+}
+function activityBoard_(data) {
+  const total = data.hours.reduce((sum, count) => sum + count, 0);
+  const maxCount = Math.max(...data.hours);
+  const maxHour = data.hours.indexOf(maxCount);
+  const step = Math.max(10, Math.ceil(maxCount / 15) * 5);
+  const top = step * 3, x0 = 92, width = 1060, y0 = 186, height = 370;
+  const kinds = {sleep: ["淡い帯＝推定睡眠", 0.16, "睡眠"],
+    out: ["濃い帯＝外出", 0.34, "外出"], work: ["中間の帯＝勤務", 0.24, "勤務"]};
+  const legend = [...new Set(data.bands.map(band => kinds[band.kind][0]))]
+    .concat("棒＝活動量").join("　");
+  const objects = [
+    {id: "bg", type: "rect", x: 0, y: 0, w: 1200, h: 675, color: GRAPH_BG},
+    graphText_("title", "昨日の活動時間", 48, 30, 720, 58, null),
+    graphText_("subtitle", data.date + " 時間帯別の活動量（回） 合計" +
+      total + "回 最大" + maxHour + "時台" + maxCount + "回",
+      50, 100, 1100, 36, 0.62),
+    graphText_("legend", legend, 50, 140, 1100, 34, 0.62)
+  ];
+  data.bands.forEach((band, index) => {
+    objects.push({id: "band" + index, type: "rect",
+      x: Math.round((x0 + width * band.start / 1440) * 10) / 10, y: y0,
+      w: Math.round(width * (band.end - band.start) / 1440 * 10) / 10,
+      h: height, color: GRAPH_AC, alpha: kinds[band.kind][1]});
+  });
+  objects.push({id: "axis", type: "rect", x: x0, y: y0 + height,
+    w: width, h: 2, color: GRAPH_AC, alpha: 0.5});
+  for (let i = 0; i <= 3; i++) {
+    objects.push(graphText_("ylab" + i * step, String(i * step), 18,
+      y0 + height - height * i / 3 - 17, 62, 34, 0.62, "center"));
+  }
+  const slotWidth = width / 24;
+  data.hours.forEach((count, hour) => {
+    if (!count) return;
+    const barHeight = Math.max(3, height * count / top);
+    objects.push({id: "bar" + hour, type: "rect",
+      x: Math.round((x0 + slotWidth * hour + 7) * 10) / 10,
+      y: Math.round((y0 + height - barHeight) * 10) / 10,
+      w: Math.round((slotWidth - 14) * 10) / 10,
+      h: Math.round(barHeight * 10) / 10, color: GRAPH_AC});
+  });
+  for (let hour = 0; hour < 24; hour += 3) {
+    objects.push(graphText_("xlab" + hour, hour + "時",
+      Math.round((x0 + slotWidth * hour - 14) * 10) / 10, y0 + height + 14,
+      Math.round((slotWidth + 28) * 10) / 10, 34, 0.62, "center"));
+  }
+  data.bands.filter(band => band.minutes >= 60)
+    .sort((a, b) => b.minutes - a.minutes).slice(0, 4)
+    .forEach((band, index) => {
+      const center = x0 + width * (band.start + band.end) / 2880;
+      objects.push(graphText_("bandlab" + index,
+        kinds[band.kind][2] + " " + durationText_(band.minutes),
+        Math.round(Math.min(922, Math.max(48, center - 115)) * 10) / 10,
+        index % 2 ? 230 : 194, 230, 32, null, "center"));
+    });
+  const caption = kind => {
+    const parts = data.bands.filter(band => band.kind === kind)
+      .map(band => band.caption);
+    return parts.length > 4
+      ? parts.slice(0, 4).join("／") + "／他" + (parts.length - 4) + "件"
+      : parts.join("／");
+  };
+  objects.push(graphText_("caption1",
+    (caption("sleep") || "推定睡眠なし") + "　" +
+    (caption("work") || "勤務帯はなし"), 50, 606, 1100, 26, 0.62));
+  objects.push(graphText_("caption2", caption("out") || "外出なし",
+    50, 638, 1100, 26, 0.62));
+  while (objects.length > 50) {
+    const label = objects.findIndex(object => object.id.startsWith("bandlab"));
+    if (label >= 0) { objects.splice(label, 1); continue; }
+    const bands = objects.filter(object => /^band\d+$/.test(object.id));
+    const smallest = bands.sort((a, b) => a.w - b.w)[0];
+    objects.splice(objects.indexOf(smallest), 1);
+  }
+  return {schema: 2, demo: true, orientation: "landscape", objects};
+}
+function sleepBoard_(data) {
+  const points = data.points, latest = points[points.length - 1];
+  const x0 = 92, width = 1060, y0 = 186, height = 370;
+  const yOf = value => y0 + height -
+    height * (Math.min(390, Math.max(270, value)) - 270) / 120;
+  const coords = points.map((point, index) =>
+    [x0 + width * index / (points.length - 1), yOf(point.value)]);
+  const objects = [
+    {id: "bg", type: "rect", x: 0, y: 0, w: 1200, h: 675, color: GRAPH_BG},
+    graphText_("title", "睡眠時間（7日移動平均）", 48, 30, 820, 58, null),
+    graphText_("subtitle", "直近" + points.length + "日 " + points[0].date +
+      "〜" + latest.date + " 最新" + latest.value + "分（" +
+      (latest.value / 60).toFixed(1) + "時間）", 50, 100, 1100, 36, 0.62)
+  ];
+  for (let value = 270; value <= 390; value += 30) {
+    objects.push({id: "grid" + value, type: "rect", x: x0, y: yOf(value),
+      w: width, h: 2, color: GRAPH_AC, alpha: 0.35});
+    objects.push(graphText_("ylab" + value, (value / 60).toFixed(1), 8,
+      yOf(value) - 17, 72, 34, 0.62, "center"));
+  }
+  const area = coords.map(([x, y]) => [(x - x0) / width, (y - y0) / height])
+    .concat([[1, 1], [0, 1]]);
+  objects.push({id: "area", type: "polygon", x: x0, y: y0, w: width,
+    h: height, color: GRAPH_AC, alpha: 0.22,
+    points: area.map(([a, b]) => [Math.round(a * 10000) / 10000,
+      Math.round(b * 10000) / 10000])});
+  const ribbon = coords.map(([x, y]) => [x, y - 5])
+    .concat(coords.slice().reverse().map(([x, y]) => [x, y + 5]));
+  const rx = Math.min(...ribbon.map(point => point[0]));
+  const ry = Math.min(...ribbon.map(point => point[1]));
+  const rw = Math.max(...ribbon.map(point => point[0])) - rx;
+  const rh = Math.max(...ribbon.map(point => point[1])) - ry;
+  objects.push({id: "line", type: "polygon",
+    x: Math.round(rx * 10) / 10, y: Math.round(ry * 10) / 10,
+    w: Math.round(rw * 10) / 10, h: Math.round(rh * 10) / 10,
+    color: GRAPH_AC,
+    points: ribbon.map(([x, y]) => [Math.round((x - rx) / rw * 10000) / 10000,
+      Math.round((y - ry) / rh * 10000) / 10000])});
+  const [lastX, lastY] = coords[coords.length - 1];
+  objects.push({id: "lastdot", type: "ellipse", x: lastX - 11, y: lastY - 11,
+    w: 22, h: 22, color: GRAPH_AC});
+  const labelIndexes = points.length === 30 ? [0, 7, 14, 21, 29]
+    : [0, points.length - 1];
+  for (const index of labelIndexes) {
+    objects.push(graphText_("xlab" + index,
+      points[index].date.slice(5).replace("-", "/"),
+      Math.round((coords[index][0] - 55) * 10) / 10, y0 + height + 14,
+      110, 34, 0.62, "center"));
+  }
+  return {schema: 2, demo: true, orientation: "landscape", objects};
+}
+function applyTimePattern_(feed, properties, now) {
+  const pattern = timePattern_(now);
+  feed.theme = "system";
+  delete feed.direction;
+  if (pattern === "sleep") {
+    feed.slots = [sleepingFaceSlot_()];
+    delete feed.widgetUrl;
+  } else if (pattern === "graphs") {
+    const data = graphData_(properties, now);
+    if (data) {
+      feed.slots = [
+        {type: "board", weight: 600, url: "prefs:root", board: activityBoard_(data)},
+        {type: "board", weight: 600, url: "prefs:root", board: sleepBoard_(data)}
+      ];
+      delete feed.widgetUrl;
+    } else if (feed.slots.length === 2 &&
+        feed.slots.every(slot => slot.type === "board")) {
+      delete feed.widgetUrl;
+    } else {
+      feed.slots = normalSlots_(feed);
+    }
+  } else {
+    feed.slots = normalSlots_(feed);
+  }
+  delete feed._legacy;
+  return pattern;
+}
+
+// Run only from the Apps Script editor to authorize spreadsheet
+// read access for the morning graphs and check the sheet names.
+function verifyGraphSource() {
+  const id = PropertiesService.getScriptProperties()
+    .getProperty("HEALTH_SPREADSHEET_ID");
+  if (!id) throw new Error("Set HEALTH_SPREADSHEET_ID first.");
+  const book = SpreadsheetApp.openById(id);
+  for (const name of ["chat_activity_daily_hours", "sleep_estimates",
+      "home_segments", "work_segments"]) {
+    if (!book.getSheetByName(name)) throw new Error("Missing sheet: " + name);
+  }
+  console.log("Graph source spreadsheet is readable.");
+  return true;
+}
+
 // Personal data is never returned by the public sample URL.
 function readPrivateFeed(token) {
   const properties = PropertiesService.getScriptProperties();
@@ -171,7 +483,10 @@ function readPrivateFeed(token) {
     return {ok: false, error: "unauthorized"};
   }
   try {
-    const feed = hideGridLines_(loadDriveFeed_(fileId));
+    const loaded = loadDriveFeed_(fileId);
+    const pattern = applyTimePattern_(loaded, properties, Date.now());
+    const feed = hideGridLines_(addBoardPalettes_(loaded));
+    if (pattern !== "normal") return feed;
     return isLiveDashboard_(boardObjects_(feed)) ? addDashboardData_(feed, properties) : addSnsUnread_(feed, properties);
   } catch (_) {
     return {ok: false, error: "invalid_feed"};
@@ -213,14 +528,18 @@ function loadDriveFeed_(fileId) {
       !feed.slots.some(slot => slot.type === "board" && Array.isArray(slot.board?.objects))) {
     throw new Error("Invalid widget feed format.");
   }
-  // Slots are the only form now. Drop any legacy top-level duplicates
-  // still present in the Drive file so they cannot go stale on screen.
+  // Slots are the only form now. Keep the legacy board/launchers
+  // in memory only, so the normal pattern can be rebuilt when the
+  // slots currently hold another pattern; they are dropped from
+  // the response and never go stale on screen.
+  feed._legacy = {board: feed.board, boardUrl: feed.boardUrl,
+    launchers: feed.launchers};
   delete feed.board;
   delete feed.boardUrl;
   delete feed.launchers;
   delete feed.mode;
   delete feed.columns;
-  return addBoardPalettes_(feed);
+  return feed;
 }
 
 // The board the client actually draws: the first board slot.

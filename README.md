@@ -93,3 +93,33 @@ Deploy to staging first. Use the existing Apps Script deployment ID.
 
 Avatar from [Faceboard UI](https://github.com/freddiefujiwara/faceboard-ui) (static pose).
 Sample icons: [Twemoji](https://github.com/twitter/twemoji), graphics licensed CC BY 4.0.
+
+### Time-of-day patterns
+
+The private feed switches by Asia/Tokyo time (start inclusive, end
+exclusive), decided on the server at generation time:
+
+- 22:00-04:00: a full-screen portrait sleeping face
+  (`theme:"system"` with a palette).
+- 07:00-08:00: two graph boards, yesterday's hourly activity
+  (with estimated-sleep, out and work bands) above the sleep
+  7-day moving average for the last 30 days. Both slots tap
+  through to Settings (`prefs:root`). "Yesterday" is the day
+  before the generation date, recomputed on every request in
+  the window, so the date rolls over at midnight and the graphs
+  shown at 07:00 always describe the previous day.
+- Otherwise: the normal board plus 16-icon grid. When the Drive
+  file's slots currently hold the graphs, the normal pattern is
+  rebuilt from the legacy `board`/`boardUrl`/`launchers` still
+  stored in the file; those fields are never sent to the client.
+
+Graph numbers are read at generation time from a health
+spreadsheet. Set the `HEALTH_SPREADSHEET_ID` script property to
+its ID (do not commit the value) and run `verifyGraphSource` in
+the Apps Script editor once to authorize read-only spreadsheet
+access and check the sheet names
+(`chat_activity_daily_hours`, `sleep_estimates`, `home_segments`,
+`work_segments`). Without the property, or when the sheet cannot
+be read, the morning pattern keeps the Drive file's two board
+slots unchanged instead of failing. Night and morning patterns
+make no UrlFetch requests.

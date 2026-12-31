@@ -17,7 +17,9 @@ function harness(){
     getProperties(){if(state.statsError)throw Error('properties down');return {...state.props}},
     deleteProperty(key){delete state.props[key]}
   };
+  class MockDate extends Date {constructor(...args){super(...(args.length?args:[Date.parse('2026-12-31T12:00:00+09:00')]))}static now(){return Date.parse('2026-12-31T12:00:00+09:00')}}
   const ctx=vm.createContext({
+    Date:MockDate,
     ContentService:{MimeType:{JSON:'application/json'},createTextOutput(body){return {setMimeType(){return {body}}}}},
     PropertiesService:{getScriptProperties(){return properties}},
     DriveApp:{getFileById(id){assert.equal(id,'private-file');state.reads++;return {getBlob(){return {getDataAsString(){return JSON.stringify(state.feed)}}}}}},
