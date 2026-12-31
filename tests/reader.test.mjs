@@ -11,13 +11,18 @@ const json=value=>JSON.parse(JSON.stringify(value));
 const ids=['sns-row-0-col-0','sns-row-0-col-1','sns-row-0-col-2'];
 function harness(){
   const state={props:{WIDGET_FEED_FILE_ID:'private-file',WIDGET_FEED_TOKEN:'private-token',READER_GAS_URL:'https://script.google.com/macros/s/dummy/exec',READER_GAS_TOKEN:'reader & secret'},cache:new Map(),fetches:0,reads:0,locks:0,released:0,status:200,body:JSON.stringify({ok:true,snsUnreadBySns:{x:0,instagram:5,threads:2}}),locked:true};
-  const properties={getProperty:key=>state.props[key]};
+  const properties={
+    getProperty:key=>state.props[key]??null,
+    setProperty(key,value){if(state.meterError)throw Error('meter down');state.props[key]=value},
+    getProperties(){if(state.statsError)throw Error('properties down');return {...state.props}},
+    deleteProperty(key){delete state.props[key]}
+  };
   const ctx=vm.createContext({
     ContentService:{MimeType:{JSON:'application/json'},createTextOutput(body){return {setMimeType(){return {body}}}}},
     PropertiesService:{getScriptProperties(){return properties}},
     DriveApp:{getFileById(id){assert.equal(id,'private-file');state.reads++;return {getBlob(){return {getDataAsString(){return JSON.stringify(state.feed)}}}}}},
     CacheService:{getScriptCache(){if(state.cacheError)throw Error('cache down');return {get(key){if(state.afterLock){const value=state.afterLock;state.afterLock=null;return value()}return state.cache.get(key)??null},put(key,value,ttl){assert.equal(ttl,900);state.cache.set(key,value)}}}},
-    Utilities:{DigestAlgorithm:{SHA_256:'sha256'},computeDigest(algorithm,value){return createHash(algorithm).update(value).digest()},base64EncodeWebSafe(value){return value.toString('base64url')}},
+    Utilities:{DigestAlgorithm:{SHA_256:'sha256'},formatDate(date,zone,format){assert.equal(zone,'America/Los_Angeles');assert.equal(format,'yyyy-MM-dd');return '2026-12-30'},computeDigest(algorithm,value){return createHash(algorithm).update(value).digest()},base64EncodeWebSafe(value){return value.toString('base64url')}},
     LockService:{getScriptLock(){return {tryLock(timeout){assert.equal(timeout,100);state.locks++;if(state.concurrent)state.afterLock=()=>JSON.stringify({x:6,instagram:7,threads:8});return state.locked},releaseLock(){state.released++}}}},
     UrlFetchApp:{fetch(url,options){state.fetches++;assert.equal(url,state.props.READER_GAS_URL+'?action=statusboard_summary&token='+encodeURIComponent(state.props.READER_GAS_TOKEN));assert.equal(options.muteHttpExceptions,true);if(state.fetchError)throw Error('network');return {getResponseCode(){return state.status},getContentText(){return state.body}}}}
   });
@@ -90,4 +95,30 @@ test('does not fetch for boards lacking the three expected text objects',()=>{
   state.feed.board.objects.push(null);
   state.feed.board.objects.push({id:ids[2],type:'rect'});
   assert.deepEqual(personal(),state.feed);assert.equal(state.fetches,0);
+});
+
+test('record each outbound request exactly once, Pacific-day keys, cache hit adds zero, 14-day retention, dedicated stats auth',()=>{
+  const {state,get,personal}=harness();
+  state.props.URLFETCH_STATS_TOKEN='stats-only';
+  state.props['urlfetch_count_2026-12-30']='4';
+  state.props['urlfetch_count_2026-12-16']='7';
+  state.props['urlfetch_count_2026-12-17']='3';
+  state.props['urlfetch_count_2026-12-28']='invalid';
+  assert.deepEqual(get({action:'urlfetch_stats'}),{ok:false});
+  assert.deepEqual(get({action:'urlfetch_stats',token:123}),{ok:false});
+  assert.deepEqual(get({action:'urlfetch_stats',token:'private-token'}),{ok:false});
+  personal();personal();
+  assert.equal(state.fetches,1);
+  assert.deepEqual(get({action:'urlfetch_stats',token:'stats-only'}),{ok:true,counts:{'2026-12-17':3,'2026-12-30':5}});
+  state.cache.clear();state.fetchError=true;personal();assert.equal(state.props['urlfetch_count_2026-12-30'],'6');
+  state.cache.clear();state.props['urlfetch_count_2026-12-30']='invalid';personal();
+  assert.equal(state.props['urlfetch_count_2026-12-30'],'1');
+  state.cache.clear();state.props['urlfetch_count_2026-12-30']='-1';personal();assert.equal(state.props['urlfetch_count_2026-12-30'],'1');
+  delete state.props.URLFETCH_STATS_TOKEN;assert.deepEqual(get({action:'urlfetch_stats',token:'stats-only'}),{ok:false});
+  state.props.URLFETCH_STATS_TOKEN='stats-only';state.statsError=true;assert.deepEqual(get({action:'urlfetch_stats',token:'stats-only'}),{ok:false});
+});
+test('does not make unrecorded requests when metering fails',()=>{
+  const {state,personal,labels}=harness();
+  state.meterError=true;assert.deepEqual(labels(personal()),['—','—','—']);
+  assert.equal(state.fetches,0);
 });

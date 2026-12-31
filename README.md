@@ -34,7 +34,7 @@ There is no private data in the sample. The plain Web App URL always returns the
 
 The file must follow the feed contract above. A wrong token or invalid file returns an error, so the client can keep its last good cached feed. The public sample never reads the Drive file. Keep the token URL private, including in logs and screenshots.
 
-The old Statusboard and Smartboard API is retired in this version. The sample makes no UrlFetch requests.
+The old Statusboard and Smartboard data API is retired in this version. The sample makes no UrlFetch requests.
 
 ### SNS unread counts
 
@@ -42,7 +42,7 @@ The personal dashboard can show unread X, Instagram and Threads counts from the 
 
 Run `verifyReaderSummary` in the Apps Script editor if Google asks to authorize external requests or if the counts are unavailable. It only reports whether the connection works.
 
-The private board must contain the three text objects `sns-row-0-col-0`, `sns-row-0-col-1` and `sns-row-0-col-2`. The server replaces only their text. It does not edit the Drive file, launchers or other board objects. Zero is a real count; unavailable values show —. The result is cached for 15 minutes to reduce requests. The plain sample URL never reads Reader GAS.
+The private board must contain the three text objects `sns-row-0-col-0`, `sns-row-0-col-1` and `sns-row-0-col-2`. The server replaces only their text. It does not edit the Drive file, launchers or other board objects. Zero is a real count; unavailable values show —. The result is cached for 15 minutes to reduce requests. The plain sample URL never reads Reader GAS. Each outbound attempt is recorded in the previous Pacific-day counters. Cache hits use no UrlFetch calls. The existing dedicated `URLFETCH_STATS_TOKEN` also enables the read-only `action=urlfetch_stats` endpoint; the widget token cannot read statistics. The day buckets are not a rolling 24-hour quota balance.
 
 ## Development
 

@@ -80,8 +80,8 @@ function loadDriveFeed_(fileId) {
 function doGet(e) {
   const action = e?.parameter?.action;
   const token = e?.parameter?.token;
-  const body = action && action !== "widget"
-    ? {ok: false, error: "unsupported_action"}
+  const body = action === "urlfetch_stats" ? readerUrlFetchStats_(token)
+    : action && action !== "widget" ? {ok: false, error: "unsupported_action"}
     : token === undefined ? SAMPLE : readPrivateFeed(token);
   return ContentService.createTextOutput(JSON.stringify(body))
     .setMimeType(ContentService.MimeType.JSON);
@@ -129,6 +129,7 @@ function getReaderSnsUnread_(properties) {
       if (afterLock !== null) return normalizeSnsUnread_(JSON.parse(afterLock));
       let counts;
       try {
+        recordReaderUrlFetch_(properties);
         const response = UrlFetchApp.fetch(url + "?action=statusboard_summary&token=" +
           encodeURIComponent(token), {muteHttpExceptions: true});
         if (response.getResponseCode() === 200) {
@@ -172,4 +173,42 @@ function verifyReaderSummary() {
   }
   console.log("Reader summary connection is valid.");
   return true;
+}
+
+// Count each attempted outbound fetch, under the same lock that protects
+// the cache miss. Keep the previous script's Pacific-day key/return format.
+// These are day buckets, not a rolling 24-hour quota balance.
+function recordReaderUrlFetch_(properties) {
+  const date = Utilities.formatDate(new Date(), "America/Los_Angeles", "yyyy-MM-dd");
+  const key = "urlfetch_count_" + date;
+  const old = Number(properties.getProperty(key));
+  properties.setProperty(key, String((Number.isSafeInteger(old) && old >= 0 ? old : 0) + 1));
+  const cutoff = new Date(date + "T00:00:00Z");
+  cutoff.setUTCDate(cutoff.getUTCDate() - 13);
+  for (const k of Object.keys(properties.getProperties())) {
+    if (/^urlfetch_count_\d{4}-\d{2}-\d{2}$/.test(k) &&
+        k.slice("urlfetch_count_".length) < cutoff.toISOString().slice(0, 10)) {
+      properties.deleteProperty(k);
+    }
+  }
+}
+
+function readerUrlFetchStats_(token) {
+  if (typeof token !== "string" || !token) return {ok: false};
+  try {
+    const properties = PropertiesService.getScriptProperties();
+    const expected = properties.getProperty("URLFETCH_STATS_TOKEN");
+    if (!expected || token !== expected) return {ok: false};
+    const counts = {};
+    const all = properties.getProperties();
+    for (const key of Object.keys(all).sort()) {
+      const match = /^urlfetch_count_(\d{4}-\d{2}-\d{2})$/.exec(key);
+      if (!match) continue;
+      const count = Number(all[key]);
+      if (Number.isSafeInteger(count) && count >= 0) counts[match[1]] = count;
+    }
+    return {ok: true, counts};
+  } catch (_) {
+    return {ok: false};
+  }
 }
