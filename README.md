@@ -17,6 +17,18 @@ Slots are the only feed form. Legacy top-level `board`, `boardUrl`,
 `launchers`, `mode` and `columns` fields are not read; if a Drive feed
 file still contains them, they are dropped from the response.
 
+Every board slot in the response carries a `palette`: one board
+plus a light/dark color mapping table
+(`{light:{"#from":"#to"},dark:{...}}`), whatever the pattern
+(board plus icon grid, full board, board plus text grid, several
+boards). The server generates it on the common feed path from the
+board's colors, so a regenerated or hand-edited board cannot lose
+it and mix with the grid and native chrome of the other scheme.
+Known colors map to hand-picked pairs; other colors mirror in HSL
+lightness from the authored scheme. A palette already in the Drive
+file wins entry by entry and is only completed where it is missing
+a color or a side.
+
 Grid separator lines are off: every `icon-grid`/`text-grid` slot in
 the response carries `"gridLines":false`, including the sample,
 unless the Drive feed file explicitly sets `"gridLines":true` on
