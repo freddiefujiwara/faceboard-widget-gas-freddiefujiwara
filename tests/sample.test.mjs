@@ -7,7 +7,9 @@ import { validateBoard } from 'board-json';
 
 test('Apps Script doGet returns a JSON feed with no service or secret access', () => {
   const code = readFileSync(new URL('../src/Code.js', import.meta.url), 'utf8');
+  class MockDate extends Date {constructor(...args){super(...(args.length?args:[Date.parse('2026-12-31T12:00:00+09:00')]))}static now(){return Date.parse('2026-12-31T12:00:00+09:00')}}
   const ctx = vm.createContext({
+    Date: MockDate,
     ContentService: {
       MimeType: { JSON: 'application/json' },
       createTextOutput(body) {
@@ -57,7 +59,9 @@ test('Apps Script doGet returns a JSON feed with no service or secret access', (
 test('private Drive feed is read only with the configured token and reflects file edits', () => {
   const code = readFileSync(new URL('../src/Code.js', import.meta.url), 'utf8');
   let expected="test-only-token", fileId="test-feed-file", reads=0, raw, throwRead=false;
+  class MockDate extends Date {constructor(...args){super(...(args.length?args:[Date.parse('2026-12-31T12:00:00+09:00')]))}static now(){return Date.parse('2026-12-31T12:00:00+09:00')}}
   const ctx=vm.createContext({
+    Date:MockDate,
     ContentService: {MimeType:{JSON:"application/json"}, createTextOutput(body){return {body,setMimeType(){return {body}}}}},
     PropertiesService: {getScriptProperties(){return {getProperty(key){return key==="WIDGET_FEED_TOKEN"?expected:fileId}}}},
     DriveApp: {getFileById(id){assert.equal(id,fileId);reads++;if(throwRead)throw Error("read failure");return {getBlob(){return {getDataAsString(encoding){assert.equal(encoding,"UTF-8");return raw}}}}}}
@@ -73,15 +77,15 @@ test('private Drive feed is read only with the configured token and reflects fil
   expected="";assert.deepEqual(get({token:"test-only-token"}),{ok:false,error:"unauthorized"});
   expected="test-only-token";fileId="";assert.deepEqual(get({token:expected}),{ok:false,error:"unauthorized"});
   fileId="test-feed-file";assert.equal(reads,0);
-  assert.deepEqual(get({token:expected}),privateFeed);
+  assert.deepEqual(get({token:expected}),{...privateFeed,theme:'system'});
   assert.equal(reads,1);
   privateFeed.slots[0].board.objects.find(x=>x.id==="message").text="Edited";
   raw=JSON.stringify(privateFeed);
-  assert.deepEqual(get({action:"widget",token:expected}),privateFeed);
+  assert.deepEqual(get({action:"widget",token:expected}),{...privateFeed,theme:'system'});
   assert.deepEqual(get({}),sample);
   assert.equal(reads,2);
   raw=JSON.stringify({...privateFeed,board:{objects:[]},boardUrl:'https://example.com/',launchers:[],mode:'grid',columns:4});
-  assert.deepEqual(get({token:expected}),privateFeed);
+  assert.deepEqual(get({token:expected}),{...privateFeed,theme:'system'});
   // Grid lines are off from the delivery side: a Drive file without
   // gridLines still ships gridLines:false, for icon-grid and
   // text-grid alike, while an explicit gridLines:true wins.
