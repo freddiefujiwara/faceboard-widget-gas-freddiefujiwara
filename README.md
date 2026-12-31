@@ -44,6 +44,14 @@ Run `verifyReaderSummary` in the Apps Script editor if Google asks to authorize 
 
 The private board must contain the three text objects `sns-row-0-col-0`, `sns-row-0-col-1` and `sns-row-0-col-2`. The server replaces only their text. It does not edit the Drive file, launchers or other board objects. Zero is a real count; unavailable values show —. The result is cached for 15 minutes to reduce requests. The plain sample URL never reads Reader GAS. Each outbound attempt is recorded in the previous Pacific-day counters. Cache hits use no UrlFetch calls. The existing dedicated `URLFETCH_STATS_TOKEN` also enables the read-only `action=urlfetch_stats` endpoint; the widget token cannot read statistics. The day buckets are not a rolling 24-hour quota balance.
 
+### Live personal dashboard
+
+For the current minimalist board, the existing Statusboard script properties are reused: `WEATHER_GAS_URL/TOKEN`, `EVENTS_GAS_URL/TOKEN`, `HEALTH_GAS_URL/TOKEN`, `SOCIAL_GAS_URL/TOKEN`, `ASSET_GAS_URL/TOKEN`, and `READER_GAS_URL/TOKEN`. Weather and assets use their RSS actions. Calendar, health, social and Reader use the token-gated summary actions. The SNS comments tile keeps the existing Reader RSS unread counts (`snsUnreadBySns`), not a new comments metric.
+
+The server refreshes all configured sources on the next authenticated request after a 15-minute cache expires. It updates only the named slots of the current private board. It does not change the Drive file or launcher URLs. The update time is the source fetch time; incomplete data is marked as partial and missing values show —. Other board layouts remain unchanged. The public sample never requests private sources.
+
+Each outbound request attempt is counted in the same Pacific-day UrlFetch counter, including each item in a batch. A cache hit costs zero UrlFetch calls.
+
 ## Development
 
 ```sh
