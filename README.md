@@ -17,6 +17,12 @@ Slots are the only feed form. Legacy top-level `board`, `boardUrl`,
 `launchers`, `mode` and `columns` fields are not read; if a Drive feed
 file still contains them, they are dropped from the response.
 
+To choose where tapping the board opens, set `url` on the board slot
+in the Drive feed file. It takes the same forms as a launcher `url`
+(HTTPS, native app scheme, or `shortcuts://run-shortcut?name=...`).
+The server preserves it as-is while refreshing the board objects;
+without it, a board tap falls through to the widget's default action.
+
 ### Launcher types
 
 - `app`: a native app URL, e.g. `comgooglemaps://` (Google Maps).

@@ -57,10 +57,13 @@ test('real authenticated dashboard uses all 6 legacy sources, exact existing RSS
  const {state,ctx,get,sample,personal,value}=harness();
  assert.deepEqual(get({}),sample);assert.deepEqual(get({token:'invalid'}),{ok:false,error:'unauthorized'});
  assert.equal(state.batches,0);assert.equal(state.reads,0);
+ state.feed.slots[0].url='shortcuts://run-shortcut?name=Demo';
  const feed=personal();
  for(const [id,v] of Object.entries({'date':'1/2','updated':'10:55 更新','weather-primary-value':'11°','weather-condition':'晴','weather-secondary-0-value':'降水 0%','health-primary-label':'昨日の歩数','health-primary-value':'9,382','health-secondary-0-label':'推定睡眠 1/2','health-secondary-0-value':'4h 25m','social-primary-label':'フォロワー −1','social-primary-value':'4,569','social-secondary-0-value':'+0.2%','sns-title':'SNS コメント','sns-row-0-col-0':'0','sns-row-0-col-1':'6','sns-row-0-col-2':'2','agenda-row-0-col-0':'11:00','agenda-row-0-col-1':'Next','agenda-row-1-col-1':'Lunch','agenda-row-2-col-1':'Afternoon','agenda-row-3-col-0':'1/3 12:00'}))assert.equal(value(feed,id),v,id);
  assert.ok(value(feed,'agenda-row-3-col-1').endsWith('…'));
  assert.deepEqual(feed.slots[1].launchers,state.feed.slots[1].launchers);assert.equal(state.batches,1);assert.equal(state.count,6);assert.equal(state.released,1);
+ // The board slot tap url from the Drive file survives the refresh.
+ assert.equal(feed.slots[0].url,state.feed.slots[0].url);
  const icon=feed.slots[0].board.objects.find(o=>o.id==='weather-icon').src;
  assert.equal(icon,vm.runInContext('DASHBOARD_WEATHER_ICONS.sun',ctx));
  assert.deepEqual(personal(),feed);assert.equal(state.batches,1);
