@@ -96,9 +96,18 @@ definitions and the live Apps Script runtime are outside that
 scope). The suite includes feed-contract tests that check every
 delivery shape (sample, normal, sleeping, morning graphs,
 fallbacks, dashboard without sources) against the client /
-simulator contract, and merge-gate tests that pin the CI wiring
-itself (test job on pull requests, coverage thresholds, deploy
-only after a green test job and never for a pull request).
+simulator contract and the real client `validFeed` (the
+faceboard-widget repo, pinned to a commit as a devDependency),
+merge-gate tests that pin the CI wiring itself (test job on
+pull requests, coverage thresholds, deploy only after a green
+test job and never for a pull request), deploy-shell tests that
+execute the deploy job's shell with a stubbed clasp, a test
+pinning the whole `appsscript.json` manifest, mutation tests
+for the load-bearing rules in `src/Code.js` (time boundaries,
+auth, palette cap, gridLines, invalid time, feed version), and
+icon tests pinning the sample icon URLs and the monoline PNG
+set. Remote icon URLs answering 200 is a live check and is
+deliberately not part of CI.
 Requiring the `test` check before merging is a GitHub branch
 protection setting (Settings > Branches or Rulesets, require
 status checks, select `test`).
