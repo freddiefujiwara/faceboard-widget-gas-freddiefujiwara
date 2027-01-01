@@ -89,6 +89,20 @@ npm install
 npm test
 ```
 
+`npm test` is the merge gate: CI runs it on every pull request,
+with 100% line / function / branch coverage thresholds for the
+code under test (`src/Code.js`, loaded by the tests; workflow
+definitions and the live Apps Script runtime are outside that
+scope). The suite includes feed-contract tests that check every
+delivery shape (sample, normal, sleeping, morning graphs,
+fallbacks, dashboard without sources) against the client /
+simulator contract, and merge-gate tests that pin the CI wiring
+itself (test job on pull requests, coverage thresholds, deploy
+only after a green test job and never for a pull request).
+Requiring the `test` check before merging is a GitHub branch
+protection setting (Settings > Branches or Rulesets, require
+status checks, select `test`).
+
 Deploy to staging first. Use the existing Apps Script deployment ID.
 
 Avatar from [Faceboard UI](https://github.com/freddiefujiwara/faceboard-ui) (static pose).
@@ -112,6 +126,18 @@ exclusive), decided on the server at generation time:
   file's slots currently hold the graphs, the normal pattern is
   rebuilt from the legacy `board`/`boardUrl`/`launchers` still
   stored in the file; those fields are never sent to the client.
+
+The generation time is an argument, so any pattern can be
+tested without waiting: `readPrivateFeed(token, now)` accepts a
+`Date`, epoch milliseconds, an epoch-milliseconds string or an
+ISO string with offset (for example `2030-01-02T07:30:00+09:00`),
+and the authenticated feed URL takes the same value as its `at`
+parameter (`?token=<redacted>&at=2030-01-02T07:30:00%2B09:00`).
+The time pattern, graph "yesterday" and dashboard date all
+follow it. Omitting it uses the current time, which is the
+production behavior; an unreadable value returns
+`{ok:false,error:"invalid_time"}` instead of silently using
+now. The public sample ignores `at`.
 
 Graph numbers are read at generation time from a health
 spreadsheet. Set the `HEALTH_SPREADSHEET_ID` script property to
