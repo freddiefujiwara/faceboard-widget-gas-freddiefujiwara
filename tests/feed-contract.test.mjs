@@ -4,13 +4,25 @@ import {readFileSync} from 'node:fs';
 import vm from 'node:vm';
 import {fileURLToPath} from 'node:url';
 import {validateBoard} from 'board-json';
+import {createRequire} from 'node:module';
+
+// The real client validator, from the faceboard-widget repo at a
+// pinned commit (devDependency). The mirrored validator below
+// stays as the stricter server-side contract (complete palette,
+// gridLines always boolean, ...), but every shipped feed must
+// also pass the client's own validFeed, so client rule changes
+// cannot drift away from this suite unnoticed. Bump the pin
+// deliberately when the client protocol changes.
+const {validFeed} = createRequire(import.meta.url)(
+  'faceboard-widget/scriptable/FaceboardWidget.js');
 
 // Feed contract tests: every delivery this GAS can produce (public
 // sample, private normal / sleeping / morning-graph patterns,
 // fallbacks, dashboard without sources) must satisfy the shape the
 // faceboard-widget client and its simulator accept. The validator
-// below mirrors the client rules: one invalid item rejects the
-// whole feed on the client, so the server must never ship one.
+// below mirrors the client rules and adds stricter server-side
+// requirements: one invalid item rejects the whole feed on the
+// client, so the server must never ship one.
 // All fixtures are dummy data.
 
 const code = readFileSync(new URL('../src/Code.js', import.meta.url), 'utf8');
@@ -36,6 +48,8 @@ function assertTapUrl(url, where) {
   }
 }
 function assertFeedContract(feed, label = 'feed') {
+  assert.equal(validFeed(copy(feed)), true,
+    label + ' rejected by the real client validFeed');
   assert.equal(JSON.stringify(copy(feed)), JSON.stringify(feed),
     label + ' JSON round-trip');
   assert.equal(feed.version, 1, label);
@@ -427,4 +441,12 @@ test('contract validator rejects feeds the client would reject whole', () => {
     mutate(broken);
     assert.throws(() => assertFeedContract(broken, name), undefined, name);
   }
+});
+
+test('client validator dependency is pinned to a full commit', () => {
+  const pkg = JSON.parse(readFileSync(
+    new URL('../package.json', import.meta.url), 'utf8'));
+  assert.match(pkg.devDependencies['faceboard-widget'],
+    /^https:\/\/codeload\.github\.com\/freddiefujiwara\/faceboard-widget\/tar\.gz\/[0-9a-f]{40}$/);
+  assert.equal(typeof validFeed, 'function');
 });
